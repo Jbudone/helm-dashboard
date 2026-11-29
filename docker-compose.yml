@@ -1,0 +1,20 @@
+services:
+  helm:
+    build: .
+    container_name: helm
+    restart: unless-stopped
+    ports:
+      - "${HELM_PORT:-3000}:3000"
+    environment:
+      # Encrypts stored provider keys and Infisical client secrets. Set it (any long random
+      # string) so a copy of the data volume alone cannot decrypt them.
+      HELM_SECRET_KEY: "${HELM_SECRET_KEY:-}"
+      # Set to 1 to let non-admin users point feeds or Infisical at private network addresses.
+      HELM_ALLOW_PRIVATE_FETCH: "${HELM_ALLOW_PRIVATE_FETCH:-0}"
+      # Who may use the SSH terminal: admin (default), all, or off.
+      HELM_TERMINAL: "${HELM_TERMINAL:-admin}"
+    volumes:
+      - helm-data:/data
+
+volumes:
+  helm-data:
