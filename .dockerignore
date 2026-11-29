@@ -4,3 +4,5 @@ data
 .git
 .env
 tests
+.github
+.pre-commit-config.yaml

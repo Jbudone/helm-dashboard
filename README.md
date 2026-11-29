@@ -12,6 +12,24 @@ The first account you create becomes the admin. Friends join through one-time in
 
 Put it behind HTTPS (a reverse proxy that sets `X-Forwarded-Proto` and `X-Forwarded-For`) if it is reachable from outside your network. The login throttle is per client IP, so it relies on that proxy header.
 
+### Docker image
+
+Every push to `main` publishes a prebuilt image to GHCR (`latest` and `sha-<short>` tags; `v*` git tags also publish `1.2.3` / `1.2` tags):
+
+```sh
+docker pull ghcr.io/jbudone/helm-dashboard:latest
+```
+
+To run it with compose without building locally, swap `build: .` for `image:` in `docker-compose.yml`:
+
+```yaml
+services:
+  helm:
+    image: ghcr.io/jbudone/helm-dashboard:latest
+```
+
+Then `docker compose pull && docker compose up -d`.
+
 ## Develop
 
 ```sh
@@ -21,6 +39,8 @@ bun run dev:web    # UI on :5173, proxies /api to :3000
 bun test           # API tests against an in-memory database
 bun run typecheck
 ```
+
+Run `pre-commit install` once to scan staged changes for secrets with gitleaks before each commit (CI runs the same scan).
 
 After changing `src/server/db/schema.ts`, run `bun run db:generate` and commit the new file in `drizzle/`. Migrations apply on startup.
 
