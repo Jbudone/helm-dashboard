@@ -76,7 +76,7 @@ export function Shell() {
           <header className="topbar">
             <button type="button" className="search" onClick={() => setPalette(true)}>
               <Icon name="search" size={16} />
-              <span className="grow ellipsis">Jump to a task, project, pad or app…</span>
+              <span className="grow ellipsis">Jump to a task, project, pad, note or app…</span>
               <span className="kbd">{isMac ? '⌘K' : 'Ctrl K'}</span>
             </button>
             <div className="row" style={{ marginLeft: 'auto' }}>

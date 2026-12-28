@@ -72,6 +72,29 @@ const paths: Record<string, Partial<Record<Method, object>>> = {
     put: op('Share a pad with a user, or change their role (owner)', { params: [idParam(), idParam('userId')], body: memberBody, returns: ref('Pad') }),
     delete: op('Remove a member (owner), or leave a pad (yourself)', { params: [idParam(), idParam('userId')], returns: ok }),
   },
+  '/notes': {
+    get: op('List your notes, newest first', {
+      params: [
+        { name: 'topic', in: 'query', schema: { type: 'string' } },
+        { name: 'due', in: 'query', description: 'true = only notes due for review, most overdue first', schema: { type: 'boolean' } },
+        { name: 'retired', in: 'query', description: 'true = only retired, false = only active', schema: { type: 'boolean' } },
+      ],
+      returns: list('Note'),
+    }),
+    post: op('Create a note', { body: ref('NoteInput'), returns: ref('Note'), status: 201 }),
+  },
+  '/notes/{id}': {
+    get: op('Get a note', { params: [idParam()], returns: ref('Note') }),
+    patch: op('Change, pin, retire or restore a note', { params: [idParam()], body: ref('NotePatch'), returns: ref('Note') }),
+    delete: op('Delete a note', { params: [idParam()], returns: ok }),
+  },
+  '/notes/{id}/review': {
+    post: op('Record a review: keep practicing (returns after a longer gap) or got it (retires the note)', {
+      params: [idParam()],
+      body: obj({ outcome: { enum: ['keep', 'got_it'] } }, ['outcome']),
+      returns: ref('Note'),
+    }),
+  },
   '/codeburn': {
     get: op('AI coding spend across your machines, as reported by CodeBurn', {
       params: [{ name: 'today', in: 'query', description: 'Your current date; machines that last pushed earlier are left out of the today figures', schema: { type: 'string', format: 'date' } }],
@@ -133,6 +156,12 @@ const todoProps = {
   footnotes: { type: 'string', description: 'Free-form notes, one footnote per line' },
 };
 const userRef = { id: s, username: s, displayName: s };
+const noteInput = {
+  title: s,
+  topic: { ...s, description: 'Default "General"' },
+  body: { ...s, description: 'Optional details in markdown' },
+  pinned: { ...b, description: 'Comes back at least weekly' },
+};
 const padSummary = {
   id: s, title: s, excerpt: s, updatedAt: n, createdAt: n, owner: ref('UserRef'), role,
   members: { type: 'array', items: obj({ ...userRef, role: { enum: ['viewer', 'editor'] } }) },
@@ -170,6 +199,9 @@ export const openapi = {
       Pad: obj({ ...padSummary, content: s }),
       PadInput: obj({ title: s, content: s }),
       PadPatch: obj({ title: s, content: s, append: { type: 'string', description: 'Appended on a new line' } }),
+      Note: obj({ id: s, ...noteInput, level: n, nextReviewAt: n, lastReviewedAt: { type: ['number', 'null'] }, retiredAt: { type: ['number', 'null'] }, createdAt: n, updatedAt: n }),
+      NoteInput: obj(noteInput, ['title']),
+      NotePatch: obj({ ...noteInput, retired: { type: 'boolean' } }),
     },
   },
 };

@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { enabledApps } from '../apps/registry';
+import { useNotes } from '../apps/notes/hooks';
 import { usePads, useProjects, useTodos, useUser } from '../hooks';
 import { Icon, type IconName, Modal } from '../ui';
 
@@ -18,6 +19,7 @@ export function CommandPalette({ onClose }: { onClose: () => void }) {
   const projects = useProjects().data ?? [];
   const todos = useTodos().data ?? [];
   const pads = usePads().data ?? [];
+  const notes = useNotes().data ?? [];
   const [q, setQ] = useState('');
   const [cursor, setCursor] = useState(0);
 
@@ -28,13 +30,16 @@ export function CommandPalette({ onClose }: { onClose: () => void }) {
       { key: 'settings', label: 'Settings', hint: 'Go to', icon: 'settings', to: '/settings' },
       ...projects.map((p): Hit => ({ key: `p-${p.id}`, label: p.name, hint: 'Project', icon: 'tasks', to: `/todos?project=${p.id}` })),
       ...pads.map((p): Hit => ({ key: `pad-${p.id}`, label: p.title, hint: 'Pad', icon: 'pad', to: `/pads/${p.id}` })),
+      ...[...notes]
+        .sort((a, b) => Number(!!a.retiredAt) - Number(!!b.retiredAt))
+        .map((n): Hit => ({ key: `n-${n.id}`, label: n.title, hint: n.retiredAt ? 'Retired note' : n.topic, icon: 'bulb', to: `/notes?note=${n.id}` })),
       ...todos
         .filter((t) => !t.done)
         .map((t): Hit => ({ key: `t-${t.id}`, label: t.title, hint: 'Task', icon: 'tasks', to: `/todos?project=${t.projectId}` })),
     ];
     const needle = q.trim().toLowerCase();
     return (needle ? all.filter((h) => h.label.toLowerCase().includes(needle)) : all).slice(0, 30);
-  }, [q, me.settings, projects, todos, pads]);
+  }, [q, me.settings, projects, todos, pads, notes]);
 
   const go = (h: Hit | undefined) => {
     if (!h) return;
@@ -45,11 +50,11 @@ export function CommandPalette({ onClose }: { onClose: () => void }) {
   return (
     <Modal title="Jump to" onClose={onClose} className="palette">
       <label>
-        <span className="sr-only">Jump to a task, project, pad or app</span>
+        <span className="sr-only">Jump to a task, project, pad, note or app</span>
         <input
           className="input palette-input"
           autoFocus
-          placeholder="Jump to a task, project, pad or app…"
+          placeholder="Jump to a task, project, pad, note or app…"
           value={q}
           onChange={(e) => {
             setQ(e.target.value);

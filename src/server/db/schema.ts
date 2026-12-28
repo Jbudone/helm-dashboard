@@ -110,6 +110,26 @@ export const padMembers = sqliteTable(
   (t) => [primaryKey({ columns: [t.padId, t.userId] }), index('pad_members_user_idx').on(t.userId)],
 );
 
+/** A short reminder or tip, resurfaced for review until retired. Private to its user. */
+export const notes = sqliteTable(
+  'notes',
+  {
+    id: text('id').primaryKey(),
+    userId: text('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+    topic: text('topic').notNull(),
+    title: text('title').notNull(),
+    body: text('body').notNull().default(''),
+    pinned: integer('pinned', { mode: 'boolean' }).notNull().default(false),
+    level: integer('level').notNull().default(0), // index into REVIEW_DAYS
+    nextReviewAt: integer('next_review_at').notNull(),
+    lastReviewedAt: integer('last_reviewed_at'),
+    retiredAt: integer('retired_at'),
+    createdAt: integer('created_at').notNull().$defaultFn(now),
+    updatedAt: integer('updated_at').notNull().$defaultFn(now),
+  },
+  (t) => [index('notes_user_idx').on(t.userId)],
+);
+
 /** Latest CodeBurn snapshot pushed by one machine of one user. */
 export const codeburnDevices = sqliteTable(
   'codeburn_devices',

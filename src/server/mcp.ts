@@ -5,6 +5,7 @@ import type { DB } from './db';
 import { type Actor, type Env, HttpError } from './lib/core';
 import * as todos from './apps/todos/service';
 import * as pads from './apps/scratchpad/service';
+import * as notes from './apps/notes/service';
 import * as burn from './apps/codeburn/service';
 import * as feedsSvc from './apps/feeds/service';
 import * as costs from './apps/costs/service';
@@ -23,6 +24,12 @@ const todoFields = {
   priority: { type: 'integer', enum: [1, 2, 3], description: '1 = highest, 3 = lowest (default 3)' },
   dueDate: { type: ['string', 'null'], description: 'Due date as YYYY-MM-DD, or null for none' },
   footnotes: str('Free-form notes shown under the todo, one footnote per line'),
+};
+const noteFields = {
+  title: str('The tip itself, short enough to read at a glance'),
+  topic: str('Group such as "AI tips", "Resolutions" or a tool or game name (default "General")'),
+  body: str('Optional longer explanation, in markdown'),
+  pinned: { type: 'boolean', description: 'Pinned notes keep coming back at least weekly' },
 };
 
 const need = (args: any, key: string): string => {
@@ -145,6 +152,67 @@ export const tools: Tool[] = [
     run: (db, a, args) => (pads.deletePad(db, a, need(args, 'id')), { ok: true }),
   },
   {
+    name: 'list_notes',
+    description: 'List the token owner\'s notes: short tips, reminders and cheatsheet entries grouped by topic, newest first.',
+    write: false,
+    inputSchema: {
+      type: 'object',
+      properties: {
+        topic: str('Only this topic'),
+        due: { type: 'boolean', description: 'true = only notes due for review, most overdue first' },
+        retired: { type: 'boolean', description: 'true = only retired notes, false = only active ones (default: both)' },
+      },
+    },
+    run: (db, a, args) => notes.listNotes(db, a, { topic: args?.topic, due: args?.due === true, retired: args?.retired }),
+  },
+  {
+    name: 'create_note',
+    description: 'Save a short tip, reminder or shortcut. It comes back for review the next day, then less and less often.',
+    write: true,
+    inputSchema: {
+      type: 'object',
+      properties: { ...noteFields },
+      required: ['title'],
+    },
+    run: (db, a, args) => notes.createNote(db, a, args),
+  },
+  {
+    name: 'update_note',
+    description: 'Change a note: title, topic, details, pinned state, or retire/restore it.',
+    write: true,
+    inputSchema: {
+      type: 'object',
+      properties: {
+        id: str('Note id'),
+        ...noteFields,
+        retired: { type: 'boolean', description: 'true = retire (hidden but kept), false = bring back' },
+      },
+      required: ['id'],
+    },
+    run: (db, a, args) => notes.updateNote(db, a, need(args, 'id'), omit(args, 'id')),
+  },
+  {
+    name: 'review_note',
+    description: 'Record that the token owner reviewed a note. Only call this when they say so.',
+    write: true,
+    inputSchema: {
+      type: 'object',
+      properties: {
+        id: str('Note id'),
+        outcome: { type: 'string', enum: ['keep', 'got_it'], description: 'keep = keep practicing (returns after a longer gap), got_it = retire it' },
+      },
+      required: ['id', 'outcome'],
+    },
+    run: (db, a, args) => notes.reviewNote(db, a, need(args, 'id'), omit(args, 'id')),
+  },
+  {
+    name: 'delete_note',
+    description: 'Permanently delete a note. Prefer update_note with retired: true.',
+    write: true,
+    inputSchema: { type: 'object', properties: { id: str('Note id') }, required: ['id'] },
+    run: (db, a, args) => (notes.deleteNote(db, a, need(args, 'id')), { ok: true }),
+  },
+  {
     name: 'get_code_burn',
     description:
       'AI coding spend reported by CodeBurn across the token owner\'s machines: cost, calls, tokens, per-day totals, and breakdowns by model and project for today, the last 7 days, the last 30 days and this month, plus any configured budgets.',
@@ -214,7 +282,7 @@ async function handle(db: DB, actor: Actor, msg: Rpc): Promise<object | null> {
         capabilities: { tools: {} },
         serverInfo: { name: 'helm', title: 'Helm dashboard', version: '0.1.0' },
         instructions:
-          'Helm is a personal dashboard. Use these tools to read and manage the token owner\'s todo projects and scratchpad pads. Call list_projects first to get project ids.',
+          'Helm is a personal dashboard. Use these tools to read and manage the token owner\'s todo projects, scratchpad pads and notes (short tips and reminders that come back for review). Call list_projects first to get project ids.',
       });
     }
     case 'ping':
