@@ -9,7 +9,11 @@
 // Edits change only the lines they need, so hand-made ordering and spacing survive.
 import type { Note, Priority } from './types';
 
-export const PRIORITIES = [1, 2, 3] as const;
+/** Highest first. */
+export const PRIORITIES = [1, 2, 3, 4, 'retired'] as const;
+export const priorityName = (p: Priority) => (p === 'retired' ? 'Retired' : `P${p}`);
+const metaKey = (p: Priority) => priorityName(p).toLowerCase();
+const priorityOf = (name: string) => PRIORITIES.find((p) => metaKey(p) === name.toLowerCase());
 export const DEFAULT_TOPIC = 'General';
 
 export class NotesError extends Error {}
@@ -77,7 +81,7 @@ function parseMeta(raw: string, line: number): ParsedNote['meta'] {
     if (!m) throw new NotesSyntaxError(line, `${quote(part.trim())} should look like "created: 2026-12-28", with commas between entries.`);
     const key = m[1]!.toLowerCase();
     const value = m[2]!.trim();
-    if (/^(created|p[123])$/.test(key) && !isDate(value)) {
+    if ((key === 'created' || priorityOf(key)) && !isDate(value)) {
       throw new NotesSyntaxError(line, `${quote(`${key}: ${value}`)} needs a real date, like ${key}: 2026-12-28.`);
     }
     return [key, value];
@@ -132,11 +136,10 @@ export function parseNotes(text: string): Topic[] {
         topics.push(topic);
       } else if (heading[1] === '##') {
         if (!topic) throw new NotesSyntaxError(at, `${quote(line)} needs a topic above it, like "# Shell".`);
-        const p = /^p([123])$/i.exec(name)?.[1];
-        if (!p) throw new NotesSyntaxError(at, `${quote(line)} isn't a priority. Use "## P1", "## P2" or "## P3".`);
-        const priority = Number(p) as Priority;
+        const priority = priorityOf(name);
+        if (!priority) throw new NotesSyntaxError(at, `${quote(line)} isn't a priority. Use "## P1" to "## P4", or "## Retired".`);
         const twin = topic.sections.find((s) => s.priority === priority);
-        if (twin) throw new NotesSyntaxError(at, `${quote(topic.name)} already has a P${p} list on line ${twin.line + 1}. Put these notes there.`);
+        if (twin) throw new NotesSyntaxError(at, `${quote(topic.name)} already has a ${priorityName(priority)} list on line ${twin.line + 1}. Put these notes there.`);
         section = { priority, line: i, notes: [] };
         topic.sections.push(section);
       } else {
@@ -170,7 +173,10 @@ export function parseNotes(text: string): Topic[] {
 
   for (const n of topics.flatMap(notesOf)) {
     n.created = n.meta.find(([k]) => k === 'created')?.[1] ?? null;
-    n.history = n.meta.filter(([k]) => /^p[123]$/.test(k)).map(([k, date]) => ({ priority: Number(k[1]) as Priority, date }));
+    n.history = n.meta.flatMap(([k, date]) => {
+      const priority = priorityOf(k);
+      return priority ? [{ priority, date }] : [];
+    });
   }
   return topics;
 }
@@ -180,7 +186,7 @@ const notesOf = (t: Topic) => t.sections.flatMap((s) => s.notes);
 /** A topic's notes at one priority. */
 export const notesAt = (t: Topic, p: Priority): Note[] => t.sections.find((s) => s.priority === p)?.notes ?? [];
 
-/** Every note, in P1, P2, P3 order within each topic, without the parser's line numbers. */
+/** Every note, highest priority first within each topic, without the parser's line numbers. */
 export const allNotes = (topics: Topic[]): Note[] =>
   topics
     .flatMap((t) => PRIORITIES.flatMap((p) => notesAt(t, p)))
@@ -194,10 +200,10 @@ export function stampNotes(text: string, today: string): string {
     if (!n.created) meta.unshift(['created', today]);
     if (n.history.at(-1)?.priority !== n.priority) {
       const last = meta.at(-1);
-      const undoes = n.history.at(-2)?.priority === n.priority && last?.[0] === `p${n.history.at(-1)!.priority}` && last[1] === today;
+      const undoes = n.history.at(-2)?.priority === n.priority && last?.[0] === metaKey(n.history.at(-1)!.priority) && last[1] === today;
       // Moving a note and back on the same day leaves no trace.
       if (undoes) meta.pop();
-      else meta.push([`p${n.priority}`, today]);
+      else meta.push([metaKey(n.priority), today]);
     } else if (n.created) {
       continue;
     }
@@ -221,19 +227,19 @@ function insert(text: string, topicName: string, priority: Priority, block: stri
   const topic = topics.find((t) => same(t.name, topicName));
   if (!topic) {
     const before = text.trimEnd();
-    return `${before}${before ? '\n\n' : ''}# ${topicName}\n## P${priority}\n${block.join('\n')}\n`;
+    return `${before}${before ? '\n\n' : ''}# ${topicName}\n## ${priorityName(priority)}\n${block.join('\n')}\n`;
   }
   const section = topic.sections.find((s) => s.priority === priority);
   if (section) {
     lines.splice(section.notes[0]?.start ?? section.line + 1, 0, ...block);
     return lines.join('\n');
   }
-  let at = topic.sections.find((s) => s.priority > priority)?.line;
+  let at = topic.sections.find((s) => PRIORITIES.indexOf(s.priority) > PRIORITIES.indexOf(priority))?.line;
   if (at === undefined) {
     at = topics[topics.indexOf(topic) + 1]?.line ?? lines.length;
     while (!lines[at - 1]!.trim()) at--;
   }
-  lines.splice(at, 0, `## P${priority}`, ...block);
+  lines.splice(at, 0, `## ${priorityName(priority)}`, ...block);
   return lines.join('\n');
 }
 
@@ -272,7 +278,7 @@ export function addNote(text: string, fields: NoteFields, today: string): string
   const topic = cleanTopic(topics, fields.topic ?? '');
   const title = cleanTitle(topics, topic, fields.title);
   const priority = fields.priority ?? 1;
-  const meta: ParsedNote['meta'] = [['created', today], [`p${priority}`, today]];
+  const meta: ParsedNote['meta'] = [['created', today], [metaKey(priority), today]];
   return insert(text, topic, priority, noteLines(title, meta, fields.body ?? ''));
 }
 
@@ -309,14 +315,11 @@ export function removeNote(text: string, id: string): string {
   return lines.join('\n');
 }
 
-export function renameTopic(text: string, from: string, to: string): string {
-  const topics = parseNotes(text);
-  const topic = topics.find((t) => same(t.name, from));
-  if (!topic) throw new NotesError('This topic no longer exists');
-  const name = oneLine(to).replace(/^[#\s]+/, '');
-  if (!name) throw new NotesError('A topic needs a name');
-  if (topics.some((t) => t !== topic && same(t.name, name))) throw new NotesError(`There is already a topic called ${quote(name)}`);
-  const lines = text.split('\n');
-  lines[topic.line] = `# ${name}`;
-  return lines.join('\n');
+/** The line (from 0) a note starts on, even in text with a mistake elsewhere. */
+export function lineOf(text: string, note: Pick<Note, 'id' | 'title'>): number {
+  try {
+    return find(parseNotes(text), note.id).start;
+  } catch {
+    return Math.max(0, text.split('\n').findIndex((l) => l.trimEnd() === `- ${note.title}`));
+  }
 }

@@ -6,7 +6,7 @@ const body = (c: { req: { json: () => Promise<unknown> } }) => c.req.json().catc
 
 export const notesRoutes = new Hono<Env>()
   .get('/notes', (c) =>
-    c.json(svc.listNotes(c.get('db'), c.get('actor'), { topic: c.req.query('topic'), priority: Number(c.req.query('priority')) || undefined })),
+    c.json(svc.listNotes(c.get('db'), c.get('actor'), { topic: c.req.query('topic'), priority: svc.readPriority(c.req.query('priority')) })),
   )
   .post('/notes', async (c) => c.json(svc.createNote(c.get('db'), c.get('actor'), await body(c)), 201))
   .get('/notes/text', (c) => c.json(svc.getDoc(c.get('db'), c.get('actor'))))

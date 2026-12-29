@@ -1,6 +1,6 @@
-import { useEffect, useRef, useState } from 'react';
-import { NotesSyntaxError, parseNotes } from '../../../shared/notes';
-import type { NotesDoc } from '../../../shared/types';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { NotesSyntaxError, lineOf, parseNotes } from '../../../shared/notes';
+import type { Note, NotesDoc } from '../../../shared/types';
 import { ApiError, api, errorText } from '../../api';
 import { useDraftStore, useSaveText } from './hooks';
 
@@ -23,8 +23,26 @@ export function syntaxError(text: string): NotesSyntaxError | null {
   }
 }
 
-/** The whole notes text, autosaved whenever it is valid. */
-export function MarkdownEditor({ saved }: { saved: NotesDoc }) {
+/** Where to put the cursor: at the end of a note's line, `y` pixels below the top of the box. */
+export interface Spot {
+  note: Pick<Note, 'id' | 'title'>;
+  y: number;
+}
+
+/** How far down the text a position is, wrapped lines included. */
+function topOf(el: HTMLTextAreaElement, position: number): number {
+  const copy = el.cloneNode() as HTMLTextAreaElement;
+  copy.removeAttribute('id');
+  copy.style.cssText = `position:absolute;visibility:hidden;field-sizing:fixed;height:0;min-height:0;width:${el.offsetWidth}px`;
+  copy.value = el.value.slice(0, position);
+  el.after(copy);
+  const top = copy.scrollHeight - parseFloat(getComputedStyle(el).paddingBottom) - parseFloat(getComputedStyle(el).lineHeight);
+  copy.remove();
+  return top;
+}
+
+/** The whole notes text, autosaved whenever it is valid. Leaving it goes back to the list once it is saved. */
+export function MarkdownEditor({ saved, spot, focus, onLeave }: { saved: NotesDoc; spot: Spot | null; focus: boolean; onLeave: () => void }) {
   const drafts = useDraftStore();
   const saveText = useSaveText();
   const area = useRef<HTMLTextAreaElement>(null);
@@ -33,7 +51,7 @@ export function MarkdownEditor({ saved }: { saved: NotesDoc }) {
   const [dirty, setDirty] = useState(!!initial);
   const [problem, setProblem] = useState<unknown>(null);
   // `version` is the one this text is based on; `saving` keeps saves in order.
-  const state = useRef({ text, dirty, version: initial?.version ?? saved.version, saving: false, stamped: null as string | null });
+  const state = useRef({ text, dirty, version: initial?.version ?? saved.version, saving: false });
   state.current.text = text;
   state.current.dirty = dirty;
 
@@ -45,11 +63,12 @@ export function MarkdownEditor({ saved }: { saved: NotesDoc }) {
     const now = state.current;
     if (now.dirty || now.saving || saved.version <= now.version || document.activeElement === area.current) return;
     now.version = saved.version;
-    now.stamped = null;
     setText(saved.text);
   }, [saved.version]);
 
-  const save = async () => {
+  const inFlight = useRef<Promise<void>>(Promise.resolve());
+  const save = () => (inFlight.current = inFlight.current.then(saveNow));
+  const saveNow = async () => {
     const now = state.current;
     if (now.saving || !now.dirty || syntaxError(now.text)) return;
     now.saving = true;
@@ -57,14 +76,11 @@ export function MarkdownEditor({ saved }: { saved: NotesDoc }) {
     try {
       const doc = await saveText({ text: sent, version: now.version });
       now.version = doc.version;
-      now.stamped = doc.text;
       setProblem(null);
       if (now.text === sent) {
         drafts.clear();
         now.dirty = false;
         setDirty(false);
-        // The dates Helm filled in appear once you stop typing here.
-        if (document.activeElement !== area.current) setText(doc.text);
       } else {
         drafts.write({ text: now.text, version: now.version });
       }
@@ -73,7 +89,6 @@ export function MarkdownEditor({ saved }: { saved: NotesDoc }) {
     } finally {
       now.saving = false;
     }
-    if (now.dirty && now.text !== sent) void save();
   };
 
   useEffect(() => {
@@ -85,13 +100,42 @@ export function MarkdownEditor({ saved }: { saved: NotesDoc }) {
   // Leaving: save right away. If that fails, the draft is still on this device.
   useEffect(() => () => void save(), []);
 
+  useLayoutEffect(() => {
+    const el = area.current!;
+    if (!focus) return;
+    el.focus({ preventScroll: true });
+    const line = spot ? lineOf(el.value, spot.note) : 0;
+    const end = el.value.split('\n').slice(0, line + 1).join('\n').length;
+    el.setSelectionRange(end, end);
+    if (spot) el.scrollTop = topOf(el, end) - spot.y;
+  }, []);
+
+  const leave = () => {
+    if (state.current.dirty) void save();
+    else onLeave();
+  };
+  // Once everything is saved or discarded, go back to the list unless someone is still typing.
+  const wasDirty = useRef(dirty);
+  useEffect(() => {
+    if (wasDirty.current && !dirty && document.activeElement !== area.current) onLeave();
+    wasDirty.current = dirty;
+  }, [dirty]);
+
   const goToLine = (line: number) => {
     const el = area.current!;
     const lines = text.split('\n');
     const start = lines.slice(0, line - 1).reduce((n, l) => n + l.length + 1, 0);
     el.focus();
     el.setSelectionRange(start, start + lines[line - 1]!.length);
-    el.scrollTop = ((line - 1) / lines.length) * el.scrollHeight - el.clientHeight / 3;
+    el.scrollTop = topOf(el, start) - el.clientHeight / 3;
+  };
+
+  const discard = (doc: NotesDoc) => {
+    drafts.clear();
+    state.current.version = doc.version;
+    state.current.dirty = false;
+    setDirty(false);
+    setText(doc.text);
   };
 
   /** After a conflict: keep this text, or take the other one. */
@@ -102,10 +146,7 @@ export function MarkdownEditor({ saved }: { saved: NotesDoc }) {
       if (keep) {
         drafts.write({ text, version: latest.version });
       } else {
-        drafts.clear();
-        state.current.dirty = false;
-        setDirty(false);
-        setText(latest.text);
+        discard(latest);
       }
       setProblem(null);
     } catch (e) {
@@ -117,7 +158,7 @@ export function MarkdownEditor({ saved }: { saved: NotesDoc }) {
     <div className="col" style={{ gap: 8 }}>
       <textarea
         ref={area}
-        className={`textarea pad-text notes-text ${invalid ? 'invalid' : ''}`}
+        className={`textarea pad-inline pad-inline-text notes-box ${invalid ? 'invalid' : ''}`}
         aria-label="All notes (markdown)"
         aria-invalid={!!invalid}
         aria-describedby="notes-text-status"
@@ -129,11 +170,9 @@ export function MarkdownEditor({ saved }: { saved: NotesDoc }) {
           setDirty(true);
           drafts.write({ text: e.target.value, version: state.current.version });
         }}
-        onBlur={() => {
-          const now = state.current;
-          if (now.dirty) void save();
-          else if (now.stamped !== null) setText(now.stamped);
-        }}
+        onKeyDown={(e) => e.key === 'Escape' && e.currentTarget.blur()}
+        // Switching to another window also blurs, but keeps this the active element.
+        onBlur={(e) => document.activeElement !== e.currentTarget && leave()}
       />
       <div id="notes-text-status" className="row between wrap small dim" role="status">
         {invalid ? (
@@ -141,6 +180,9 @@ export function MarkdownEditor({ saved }: { saved: NotesDoc }) {
             <span className="error grow">Not saved. {invalid.message}</span>
             <button type="button" className="btn" onClick={() => goToLine(invalid.line)}>
               Go to line {invalid.line}
+            </button>
+            <button type="button" className="btn" onClick={() => discard(saved)}>
+              Discard my changes
             </button>
           </>
         ) : conflict ? (
@@ -161,7 +203,10 @@ export function MarkdownEditor({ saved }: { saved: NotesDoc }) {
             </button>
           </>
         ) : (
-          <span>{dirty ? 'Saving…' : 'Saved'}</span>
+          <>
+            <span>{dirty ? 'Saving…' : 'Saved'}</span>
+            <span>Markdown · Esc to finish</span>
+          </>
         )}
       </div>
     </div>

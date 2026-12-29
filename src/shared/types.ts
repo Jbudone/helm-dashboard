@@ -246,8 +246,8 @@ export type TerminalServerMessage =
 
 // ---- Notes ----------------------------------------------------------------------
 
-/** 1 = always on the Overview, 2 = one click away, 3 = lowest. */
-export type Priority = 1 | 2 | 3;
+/** 1 = always on the Overview, 4 = lowest. Retired notes are kept but out of the way. */
+export type Priority = 1 | 2 | 3 | 4 | 'retired';
 
 /** One note, as read from the user's notes text (format: src/shared/notes.ts). */
 export interface Note {

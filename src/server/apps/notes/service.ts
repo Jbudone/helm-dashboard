@@ -3,8 +3,8 @@ import { z } from 'zod';
 import type { DB } from '../../db';
 import { noteDocs, notes as oldNotes } from '../../db/schema';
 import { type Actor, HttpError, assertWrite, parse } from '../../lib/core';
-import { NotesError, addNote, allNotes, editNote, isDate, parseNotes, removeNote, stampNotes } from '../../../shared/notes';
-import type { Note, NotesDoc } from '../../../shared/types';
+import { NotesError, PRIORITIES, addNote, allNotes, editNote, isDate, parseNotes, removeNote, stampNotes } from '../../../shared/notes';
+import type { Note, NotesDoc, Priority } from '../../../shared/types';
 
 const MAX_TEXT = 500_000;
 
@@ -13,7 +13,7 @@ const today = z.string().refine(isDate, 'Expected a date like 2026-12-28').optio
 const title = z.string().trim().min(1).max(300);
 const topic = z.string().trim().max(60);
 const body = z.string().max(20_000);
-const priority = z.union([z.literal(1), z.literal(2), z.literal(3)], 'Expected 1, 2 or 3');
+const priority = z.literal(PRIORITIES, 'Expected 1, 2, 3, 4 or "retired"');
 
 const noteInput = z.object({ title, topic: topic.optional(), body: body.optional(), priority: priority.optional(), today });
 const notePatch = noteInput.partial();
@@ -40,7 +40,7 @@ function added(before: string, after: string): Note | undefined {
   return allNotes(parseNotes(after)).find((n) => !known.has(n.id));
 }
 
-/** Notes from the old review-based app: active ones become P1, retired ones P3. */
+/** Notes from the old review-based app: active ones become P1, retired ones stay retired. */
 function convertOldNotes(db: DB, actor: Actor): string {
   const rows = db.select().from(oldNotes).where(eq(oldNotes.userId, actor.user.id)).orderBy(oldNotes.topic, oldNotes.createdAt).all();
   let text = '';
@@ -55,7 +55,7 @@ function convertOldNotes(db: DB, actor: Actor): string {
       }
     };
     const next = add(1);
-    text = row.retiredAt ? editNote(next, added(text, next)!.id, { priority: 3 }, dateOf(row.retiredAt)) : next;
+    text = row.retiredAt ? editNote(next, added(text, next)!.id, { priority: 'retired' }, dateOf(row.retiredAt)) : next;
   }
   return text;
 }
@@ -89,7 +89,11 @@ export function putDoc(db: DB, actor: Actor, input: unknown): NotesDoc {
   return save(db, actor, text, data.version);
 }
 
-export function listNotes(db: DB, actor: Actor, filter: { topic?: string; priority?: number } = {}): Note[] {
+/** Reads a priority from a query string or tool call; anything else is refused. */
+export const readPriority = (v: unknown): Priority | undefined =>
+  v === undefined ? undefined : parse(priority, v === 'retired' ? v : Number(v));
+
+export function listNotes(db: DB, actor: Actor, filter: { topic?: string; priority?: Priority } = {}): Note[] {
   return allNotes(parseNotes(getDoc(db, actor).text))
     .filter((n) => !filter.topic || n.topic.toLowerCase() === filter.topic.toLowerCase())
     .filter((n) => !filter.priority || n.priority === filter.priority);

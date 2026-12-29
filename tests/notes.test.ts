@@ -2,7 +2,7 @@ import { beforeAll, expect, test } from 'bun:test';
 import { openDb } from '../src/server/db';
 import { notes as oldNotes, users } from '../src/server/db/schema';
 import { createApp } from '../src/server/app';
-import { NotesSyntaxError, addNote, allNotes, editNote, parseNotes, removeNote, renameTopic, stampNotes } from '../src/shared/notes';
+import { NotesSyntaxError, addNote, allNotes, editNote, parseNotes, lineOf, removeNote, stampNotes } from '../src/shared/notes';
 
 const DAY1 = '2026-12-28';
 const DAY2 = '2026-12-29';
@@ -40,7 +40,7 @@ test('reads topics, priorities, dates and descriptions', () => {
 });
 
 test.each([
-  ['# A\n## P4', 2, '"## P4" isn\'t a priority'],
+  ['# A\n## P5', 2, '"## P5" isn\'t a priority'],
   ['# A\n## P1\n- x\nstray', 4, 'Indent it by two spaces'],
   ['- x', 1, 'needs a topic above'],
   ['# A\n- x', 2, 'needs a priority above'],
@@ -98,7 +98,7 @@ test('any description survives a round trip', () => {
   }
 });
 
-test('adding, removing and renaming', () => {
+test('adding, removing and changing topic', () => {
   let text = addNote('', { title: 'a', topic: 'Games' }, DAY1);
   expect(text).toBe(`# Games\n## P1\n- a\n  {created: ${DAY1}, p1: ${DAY1}}\n`);
   text = addNote(text, { title: 'b', topic: 'games' }, DAY1);
@@ -106,13 +106,24 @@ test('adding, removing and renaming', () => {
   expect(() => addNote(text, { title: 'A', topic: 'Games' }, DAY1)).toThrow('already in "Games"');
   expect(addNote(text, { title: 'c', topic: '# odd\nname' }, DAY1)).toContain('\n# odd name\n');
   text = addNote(text, { title: 'c', topic: 'Shell' }, DAY1);
-  expect(() => renameTopic(text, 'Shell', 'games')).toThrow('already a topic');
-  expect(renameTopic(text, 'Shell', 'Terminal')).toContain('# Terminal');
   // Moving the only note out of a topic removes the topic.
   const moved = editNote(text, byTitle(text, 'c').id, { topic: 'Games' }, DAY1);
   expect(parseNotes(moved).map((t) => t.name)).toEqual(['Games']);
   for (const title of ['a', 'b', 'c']) text = removeNote(text, byTitle(text, title).id);
   expect(text.trim()).toBe('');
+});
+
+test('retired notes go last, with their date', () => {
+  const id = byTitle(DOC, 'Old one').id;
+  const text = editNote(stampNotes(DOC, DAY1), id, { priority: 'retired' }, DAY2);
+  expect(text).toContain(`## P3\n## Retired\n- Old one\n  {created: 2026-11-01, p1: 2026-11-01, p3: 2026-12-02, from: reddit, retired: ${DAY2}}`);
+  expect(byTitle(editNote(text, id, { priority: 4 }, '2026-12-30'), 'Old one').history).toHaveLength(4);
+});
+
+test('finds the line of a note, even with a mistake elsewhere', () => {
+  const note = byTitle(DOC, 'Second');
+  expect(lineOf(DOC, note)).toBe(8);
+  expect(lineOf(`${DOC}\n## P9`, note)).toBe(8);
 });
 
 // ---- API -------------------------------------------------------------------------
@@ -156,8 +167,11 @@ test('single notes can be added, changed and deleted', async () => {
   expect(renamed).toMatchObject({ title: 'two', priority: 3 });
   expect((await call('GET', '/notes?topic=api&priority=3')).body).toEqual([renamed]);
   expect((await call('GET', `/notes/${note.id}`)).status).toBe(404);
+  const retired = (await call('PATCH', `/notes/${renamed.id}`, { priority: 'retired' })).body;
+  expect((await call('GET', '/notes?priority=retired')).body).toEqual([retired]);
+  expect((await call('GET', '/notes?priority=9')).status).toBe(400);
   expect((await call('POST', '/notes', { title: 'TWO', topic: 'api' })).status).toBe(400);
-  expect((await call('PATCH', `/notes/${renamed.id}`, { priority: 4 })).status).toBe(400);
+  expect((await call('PATCH', `/notes/${renamed.id}`, { priority: 5 })).status).toBe(400);
   expect((await call('DELETE', `/notes/${renamed.id}`)).status).toBe(200);
   expect((await call('GET', '/notes?topic=api')).body).toEqual([]);
 });
@@ -193,9 +207,9 @@ test('notes from the old app are carried over once', async () => {
   const row = (id: string, title: string, extra: object = {}) => ({ id, userId, topic: 'Shell', title, nextReviewAt: 0, createdAt: at(DAY1), ...extra });
   db.insert(oldNotes).values([row('1', 'Same'), row('2', 'same', { body: 'line\n\nmore', topic: 'shell' }), row('3', 'Done', { retiredAt: at(DAY2) })]).run();
   const list = (await call('GET', '/notes', undefined, cookie)).body;
-  expect(list.map((n: any) => [n.topic, n.title, n.priority]).sort()).toEqual([['Shell', 'Done', 3], ['Shell', 'Same', 1], ['Shell', 'same (2)', 1]]);
+  expect(list.map((n: any) => [n.topic, n.title, n.priority]).sort()).toEqual([['Shell', 'Done', 'retired'], ['Shell', 'Same', 1], ['Shell', 'same (2)', 1]]);
   expect(list.find((n: any) => n.title === 'same (2)').body).toBe('line\n\nmore');
-  expect(list.find((n: any) => n.title === 'Done').history).toEqual([{ priority: 1, date: DAY1 }, { priority: 3, date: DAY2 }]);
+  expect(list.find((n: any) => n.title === 'Done').history).toEqual([{ priority: 1, date: DAY1 }, { priority: 'retired', date: DAY2 }]);
   for (const n of list) await call('DELETE', `/notes/${n.id}`, undefined, cookie);
   expect((await call('GET', '/notes', undefined, cookie)).body).toEqual([]);
 });

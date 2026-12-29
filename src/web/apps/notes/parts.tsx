@@ -1,48 +1,99 @@
-import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
-import { PRIORITIES, addNote, allNotes, editNote, noteId, notesAt, removeNote, renameTopic, type Topic } from '../../../shared/notes';
+import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react';
+import { PRIORITIES, addNote, allNotes, editNote, noteId, priorityName, type Topic } from '../../../shared/notes';
 import type { Note, Priority } from '../../../shared/types';
-import { errorText } from '../../api';
-import { ConfirmButton, Icon } from '../../ui';
 import { Markdown } from '../scratchpad/PadsPage';
-import { today, useEditNotes, type RunEdit } from './hooks';
+import type { Spot } from './MarkdownEditor';
+import { today, type RunEdit } from './hooks';
 
 const AUTOSAVE_MS = 800;
+const LAST_TOPIC = 'helm.notes.topic';
 const day = (date: string) => new Date(`${date}T00:00:00`).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
 
-/** An input that saves on Enter or when you leave it. Esc puts the old text back. */
-function SaveInput(props: { label: string; value: string; className: string; list?: string; autoFocus?: boolean; onSave: (v: string) => boolean | void; onDone?: () => void }) {
-  const [value, setValue] = useState(props.value);
-  const cancelled = useRef(false);
-  useEffect(() => setValue(props.value), [props.value]);
+/** Text that acts as a button but still wraps like text. */
+function Clickable(props: { className: string; label?: string; title?: string; expanded?: boolean; onUse: (e?: MouseEvent) => void; children: ReactNode }) {
   return (
-    <input
-      className={props.className}
+    <span
+      role="button"
+      tabIndex={0}
+      className={`note-part ${props.className}`}
       aria-label={props.label}
-      list={props.list}
-      autoFocus={props.autoFocus}
-      maxLength={300}
-      value={value}
-      onChange={(e) => setValue(e.target.value)}
+      aria-expanded={props.expanded}
+      title={props.title}
+      onClick={(e) => !getSelection()?.toString() && props.onUse(e)}
       onKeyDown={(e) => {
-        if (e.key !== 'Enter' && e.key !== 'Escape') return;
+        if (e.key !== 'Enter' && e.key !== ' ') return;
         e.preventDefault();
-        cancelled.current = e.key === 'Escape';
-        e.currentTarget.blur();
+        props.onUse();
       }}
-      onBlur={() => {
-        const next = value.trim();
-        if (cancelled.current || !next || next === props.value) setValue(props.value);
-        else if (props.onSave(next) === false) setValue(props.value);
-        cancelled.current = false;
-        props.onDone?.();
-      }}
-    />
+    >
+      {props.children}
+    </span>
   );
 }
 
-/** Rendered description; click it to edit. Saves while you type. */
-function Description({ note, run }: { note: Note; run: RunEdit }) {
+/** Where in the clicked text the pointer was, so editing starts there. */
+function clickedOffset(e?: MouseEvent): number | null {
+  if (!e) return null;
+  if (document.caretPositionFromPoint) return document.caretPositionFromPoint(e.clientX, e.clientY)?.offset ?? null;
+  return document.caretRangeFromPoint?.(e.clientX, e.clientY)?.startOffset ?? null;
+}
+
+/** Text that turns into a field in place. Enter or leaving saves, Esc doesn't. */
+function EditableText(props: { className: string; label: string; value: string; max: number; list?: string; onSave: (v: string) => void }) {
   const [draft, setDraft] = useState<string | null>(null);
+  const caret = useRef<number | null>(null);
+  const cancelled = useRef(false);
+  const ref = useRef<HTMLInputElement & HTMLTextAreaElement>(null);
+  const editing = draft !== null;
+
+  useLayoutEffect(() => {
+    if (!editing) return;
+    const at = caret.current ?? ref.current!.value.length;
+    ref.current!.focus({ preventScroll: true });
+    ref.current!.setSelectionRange(at, at);
+  }, [editing]);
+
+  if (!editing) {
+    return (
+      <Clickable
+        className={props.className}
+        label={`${props.label}: ${props.value}. Edit`}
+        onUse={(e) => {
+          caret.current = clickedOffset(e);
+          setDraft(props.value);
+        }}
+      >
+        {props.value}
+      </Clickable>
+    );
+  }
+  const field = {
+    ref,
+    className: `note-field ${props.className}`,
+    'aria-label': props.label,
+    maxLength: props.max,
+    value: draft,
+    onChange: (e: { target: { value: string } }) => setDraft(e.target.value),
+    onKeyDown: (e: KeyboardEvent<HTMLElement>) => {
+      if (e.key !== 'Enter' && e.key !== 'Escape') return;
+      e.preventDefault();
+      cancelled.current = e.key === 'Escape';
+      e.currentTarget.blur();
+    },
+    onBlur: () => {
+      const next = draft.trim();
+      if (!cancelled.current && next && next !== props.value) props.onSave(next);
+      cancelled.current = false;
+      setDraft(null);
+    },
+  };
+  // Only an input can suggest topics; only a textarea can wrap a long note.
+  return props.list ? <input {...field} list={props.list} /> : <textarea {...field} rows={1} />;
+}
+
+/** Rendered description; click it to edit. Saves while you type. */
+function Description({ note, run, onEmpty }: { note: Note; run: RunEdit; onEmpty: () => void }) {
+  const [draft, setDraft] = useState<string | null>(note.body ? null : '');
   const latest = useRef({ draft, note, run });
   latest.current = { draft, note, run };
 
@@ -63,7 +114,7 @@ function Description({ note, run }: { note: Note; run: RunEdit }) {
         className="note-desc"
         role="button"
         tabIndex={0}
-        aria-label={note.body ? 'Edit description' : 'Add a description'}
+        aria-label="Edit description"
         onClick={(e) => !(e.target as HTMLElement).closest('a') && !getSelection()?.toString() && setDraft(note.body)}
         onKeyDown={(e) => {
           if (e.key !== 'Enter' || e.target !== e.currentTarget) return;
@@ -71,17 +122,17 @@ function Description({ note, run }: { note: Note; run: RunEdit }) {
           setDraft(note.body);
         }}
       >
-        {note.body ? <Markdown source={note.body} /> : <span className="dim">Add a description…</span>}
+        <Markdown source={note.body} />
       </div>
     );
   }
   return (
     <textarea
-      className="textarea note-desc-edit"
+      className="note-field note-desc-edit"
       aria-label="Description (markdown)"
       placeholder="Description, in markdown…"
       autoFocus
-      rows={3}
+      rows={2}
       maxLength={20000}
       value={draft}
       onFocus={(e) => e.currentTarget.setSelectionRange(draft.length, draft.length)}
@@ -90,15 +141,53 @@ function Description({ note, run }: { note: Note; run: RunEdit }) {
       onBlur={() => {
         flush();
         setDraft(null);
+        if (!draft.trim()) onEmpty();
       }}
     />
+  );
+}
+
+/** "[P1]", which opens into the choice of priorities. */
+function PriorityPicker({ note, onPick }: { note: Note; onPick: (p: Priority) => void }) {
+  const [open, setOpen] = useState(false);
+  if (!open) {
+    return (
+      <Clickable className="note-priority" label={`Priority: ${priorityName(note.priority)}. Change`} expanded={false} onUse={() => setOpen(true)}>
+        [{priorityName(note.priority)}]
+      </Clickable>
+    );
+  }
+  return (
+    <span
+      className="note-drawer"
+      role="group"
+      aria-label={`Priority of ${note.title}`}
+      onBlur={(e) => !e.currentTarget.contains(e.relatedTarget) && setOpen(false)}
+      onKeyDown={(e) => e.key === 'Escape' && setOpen(false)}
+    >
+      {PRIORITIES.map((p) => (
+        <button
+          key={p}
+          type="button"
+          autoFocus={p === note.priority}
+          className={p === note.priority ? 'on' : ''}
+          aria-pressed={p === note.priority}
+          onClick={() => {
+            setOpen(false);
+            if (p !== note.priority) onPick(p);
+          }}
+        >
+          {p === 'retired' ? (note.priority === p ? 'retired' : 'retire') : priorityName(p)}
+        </button>
+      ))}
+    </span>
   );
 }
 
 interface RowProps {
   note: Note;
   open: boolean;
-  onToggle: () => void;
+  setOpen: (open: boolean) => void;
   /** Tells the list a note's id is about to change, so it stays open. */
   onRename: (from: string, to: string) => void;
   run: RunEdit;
@@ -106,75 +195,41 @@ interface RowProps {
   focused: boolean;
 }
 
-function NoteRow({ note, open, onToggle, onRename, run, topicsId, focused }: RowProps) {
+/** • (topic) note … [P1] — every part of it edits in place. */
+function NoteRow({ note, open, setOpen, onRename, run, topicsId, focused }: RowProps) {
   const ref = useRef<HTMLLIElement>(null);
   useEffect(() => {
     if (focused) ref.current?.scrollIntoView({ block: 'center' });
   }, [focused]);
 
-  const setPriority = (priority: Priority) => {
-    if (priority !== note.priority) run((text) => editNote(text, note.id, { priority }, today()), `Moved “${note.title}” to P${priority}`);
+  const change = (patch: { title?: string; topic?: string }) => {
+    if (run((text) => editNote(text, note.id, patch, today()))) onRename(note.id, noteId(patch.topic ?? note.topic, patch.title ?? note.title));
   };
-  const rename = (patch: { title?: string; topic?: string }) => {
-    const ok = run((text) => editNote(text, note.id, patch, today()));
-    if (ok) onRename(note.id, noteId(patch.topic ?? note.topic, patch.title ?? note.title));
-    return ok;
-  };
-  const keys = (e: KeyboardEvent) => {
-    if (e.ctrlKey || e.metaKey || e.altKey || !/^[123]$/.test(e.key)) return;
-    e.preventDefault();
-    setPriority(Number(e.key) as Priority);
-  };
+  const setPriority = (priority: Priority) =>
+    run((text) => editNote(text, note.id, { priority }, today()), priority === 'retired' ? `Retired “${note.title}”` : `Moved “${note.title}” to ${priorityName(priority)}`);
 
   return (
-    <li ref={ref} className={`note p${note.priority}`}>
-      <div className="note-line">
-        {open ? (
-          <>
-            <button type="button" className="note-bullet" aria-expanded aria-label={`Close ${note.title}`} onClick={onToggle}>
-              •
-            </button>
-            <SaveInput className="note-title-edit" label="Note" value={note.title} onSave={(title) => rename({ title })} />
-          </>
-        ) : (
-          <button type="button" className="note-head" aria-expanded={false} title="Click to open. Press 1, 2 or 3 to set the priority." onClick={onToggle} onKeyDown={keys}>
-            <span className="note-bullet" aria-hidden="true">
-              •
-            </span>
-            <span className="note-title">
-              {note.title}
-              {note.body && <span className="faint" title="Has a description"> …</span>}
-            </span>
-          </button>
-        )}
-        {note.priority > 1 && (
-          <button type="button" className="ibtn bare note-move" aria-label={`Raise ${note.title} to P${note.priority - 1}`} title={`Raise to P${note.priority - 1}`} onClick={() => setPriority((note.priority - 1) as Priority)}>
-            <Icon name="up" size={15} />
-          </button>
-        )}
-        {note.priority < 3 && (
-          <button type="button" className="ibtn bare note-move" aria-label={`Retire ${note.title} to P${note.priority + 1}`} title={`Retire to P${note.priority + 1}`} onClick={() => setPriority((note.priority + 1) as Priority)}>
-            <Icon name="down" size={15} />
-          </button>
-        )}
-      </div>
+    <li ref={ref} className={`note at-${note.priority} ${focused ? 'focused' : ''}`} data-note={note.id}>
+      <span className="note-topic">
+        (
+        <EditableText className="" label="Topic" value={note.topic} max={60} list={topicsId} onSave={(topic) => change({ topic })} />)
+      </span>{' '}
+      <EditableText className="note-title" label="Note" value={note.title} max={300} onSave={(title) => change({ title })} />{' '}
+      <Clickable
+        className={`note-dots ${note.body ? '' : 'on-hover'}`}
+        label={note.body ? `Description of ${note.title}` : `Add a description to ${note.title}`}
+        title={note.body ? undefined : 'Add a description'}
+        expanded={open}
+        onUse={() => setOpen(!open)}
+      >
+        …
+      </Clickable>{' '}
+      <PriorityPicker note={note} onPick={setPriority} />
       {open && (
         <div className="note-body">
-          <Description note={note} run={run} />
-          <div className="row wrap" style={{ gap: 8 }}>
-            <div className="segs" role="group" aria-label="Priority">
-              {PRIORITIES.map((p) => (
-                <button key={p} type="button" className={`seg ${p === note.priority ? 'on' : ''}`} aria-pressed={p === note.priority} onClick={() => setPriority(p)}>
-                  P{p}
-                </button>
-              ))}
-            </div>
-            <SaveInput className="input note-topic-edit" label="Topic" list={topicsId} value={note.topic} onSave={(topic) => rename({ topic })} />
-            <span className="grow" />
-            <ConfirmButton label="Delete" confirm="Really delete?" onConfirm={() => run((text) => removeNote(text, note.id), `Deleted “${note.title}”`)} />
-          </div>
+          <Description note={note} run={run} onEmpty={() => setOpen(false)} />
           <p className="dim small">
-            {[note.created && `Created ${day(note.created)}`, ...note.history.map((h) => `P${h.priority} since ${day(h.date)}`)].filter(Boolean).join(' · ')}
+            {[note.created && `Created ${day(note.created)}`, ...note.history.map((h) => `${priorityName(h.priority)} since ${day(h.date)}`)].filter(Boolean).join(' · ')}
           </p>
         </div>
       )}
@@ -182,209 +237,114 @@ function NoteRow({ note, open, onToggle, onRename, run, topicsId, focused }: Row
   );
 }
 
-/** Type, Enter, repeat. Esc or leaving it empty closes it. */
-function AddNote({ topic, run, onClose }: { topic: string; run: RunEdit; onClose: () => void }) {
+/** Type, Enter, repeat. The topic sticks. Esc or leaving it empty closes it. */
+function AddNote({ topicsId, run, onClose }: { topicsId: string; run: RunEdit; onClose: () => void }) {
+  const [topic, setTopic] = useState(() => localStorage.getItem(LAST_TOPIC) ?? '');
   const [title, setTitle] = useState('');
   const add = () => {
     if (!title.trim()) return true;
-    const ok = run((text) => addNote(text, { title, topic }, today()));
-    if (ok) setTitle('');
-    return ok;
+    if (!run((text) => addNote(text, { title, topic }, today()))) return false;
+    localStorage.setItem(LAST_TOPIC, topic.trim());
+    setTitle('');
+    return true;
   };
   return (
     <form
-      className="note-line note-add"
+      className="note-add"
       onSubmit={(e) => {
         e.preventDefault();
         if (title.trim()) add();
         else onClose();
       }}
+      onKeyDown={(e) => e.key === 'Escape' && onClose()}
+      onBlur={(e) => !e.currentTarget.contains(e.relatedTarget) && document.hasFocus() && add() && onClose()}
     >
-      <span className="note-bullet" aria-hidden="true">
-        •
-      </span>
-      <input
-        className="note-title-edit"
-        aria-label={`New note in ${topic}`}
-        placeholder="New note, then Enter"
-        autoFocus
-        maxLength={300}
-        value={title}
-        onChange={(e) => setTitle(e.target.value)}
-        onKeyDown={(e) => e.key === 'Escape' && (e.stopPropagation(), onClose())}
-        onBlur={() => add() && onClose()}
-      />
-    </form>
-  );
-}
-
-function NewTopic({ topicsId, onName }: { topicsId: string; onName: (name: string) => void }) {
-  const [open, setOpen] = useState(false);
-  const [name, setName] = useState('');
-  const close = () => {
-    setOpen(false);
-    setName('');
-  };
-  if (!open) {
-    return (
-      <button type="button" className="btn ghost note-new-topic" onClick={() => setOpen(true)}>
-        <Icon name="plus" size={15} />
-        New topic
+      <input className="note-field note-topic" aria-label="Topic of the new note" placeholder="General" list={topicsId} maxLength={60} value={topic} onChange={(e) => setTopic(e.target.value)} />
+      <input className="note-field note-title" aria-label="New note" placeholder="New note, then Enter" autoFocus maxLength={300} value={title} onChange={(e) => setTitle(e.target.value)} />
+      <button className="sr-only" tabIndex={-1}>
+        Add
       </button>
-    );
-  }
-  return (
-    <form
-      onSubmit={(e) => {
-        e.preventDefault();
-        if (name.trim()) onName(name.trim());
-        close();
-      }}
-    >
-      <input
-        className="input"
-        aria-label="Topic name"
-        placeholder="Topic name, then Enter"
-        list={topicsId}
-        autoFocus
-        maxLength={60}
-        value={name}
-        onChange={(e) => setName(e.target.value)}
-        onKeyDown={(e) => e.key === 'Escape' && close()}
-        onBlur={() => !name.trim() && close()}
-      />
     </form>
   );
 }
 
-const toggled = (set: Set<string>, key: string) => {
-  const next = new Set(set);
-  if (!next.delete(key)) next.add(key);
-  return next;
-};
+interface ListProps {
+  topics: Topic[];
+  notes: Note[];
+  run: RunEdit;
+  focus: string | null;
+  adding: boolean;
+  onAdded: () => void;
+  onMarkdown: (spot: Spot | null) => void;
+  empty: string;
+}
 
-/**
- * Notes by topic: P1 always, P2 when the topic is open, P3 behind one more click.
- * `p1Only` leaves out topics without a P1 note; `search` shows every match instead.
- */
-export function NoteList(props: { topics: Topic[]; text: string; p1Only?: boolean; search?: string; focus?: string | null; empty: ReactNode }) {
-  const { topics, focus } = props;
-  const { run, error, undo } = useEditNotes(props.text);
+/** The boxed list. Clicking anywhere that isn't a note's own text opens the markdown there. */
+export function NoteList({ topics, notes, run, focus, adding, onAdded, onMarkdown, empty }: ListProps) {
   const topicsId = useId();
-  const focused = focus ? allNotes(topics).find((n) => n.id === focus) : undefined;
-  const [openTopics, setOpenTopics] = useState(() => new Set<string>());
-  const [lowest, setLowest] = useState(() => new Set<string>()); // topics also showing P3
-  const [openNotes, setOpenNotes] = useState(() => new Set<string>());
-  const [adding, setAdding] = useState<string | null>(null);
-  const [renaming, setRenaming] = useState<string | null>(null);
+  const box = useRef<HTMLDivElement>(null);
+  const wasEditing = useRef(false);
+  const [open, setOpen] = useState(() => new Set<string>(focus ? [focus] : []));
   const keys = useRef(new Map<string, string>()); // a renamed note keeps its first id as React key
   const keyOf = (id: string) => keys.current.get(id) ?? id;
-  const topicKey = (name: string) => name.toLowerCase();
 
-  // Arriving from the jump menu: open the way to the note.
+  // Arriving from the jump menu.
   useEffect(() => {
-    if (!focused) return;
-    const key = topicKey(focused.topic);
-    if (focused.priority > 1) setOpenTopics((s) => new Set(s).add(key));
-    if (focused.priority > 2) setLowest((s) => new Set(s).add(key));
-    setOpenNotes((s) => new Set(s).add(keyOf(focused.id)));
-  }, [focused?.id]);
+    if (focus && allNotes(topics).some((n) => n.id === focus && n.body)) setOpen((s) => new Set(s).add(keyOf(focus)));
+    else if (focus) setOpen((s) => new Set([...s].filter((k) => k !== keyOf(focus))));
+  }, [focus]);
 
-  const needle = props.search?.trim().toLowerCase() ?? '';
-  const matches = (n: Note) => !needle || `${n.title}\n${n.topic}\n${n.body}`.toLowerCase().includes(needle);
-  const isAdding = (name: string) => adding !== null && topicKey(adding) === topicKey(name);
-  const shown = topics.filter((t) => (needle ? allNotes([t]).some(matches) : !props.p1Only || notesAt(t, 1).length > 0 || isAdding(t.name)));
-  const ghost = adding !== null && !topics.some((t) => isAdding(t.name));
-
-  const rows = (list: Note[]) =>
-    list.length > 0 && (
-      <ul className="notes">
-        {list.map((n) => (
-          <NoteRow
-            key={keyOf(n.id)}
-            note={n}
-            open={openNotes.has(keyOf(n.id))}
-            onToggle={() => setOpenNotes(toggled(openNotes, keyOf(n.id)))}
-            onRename={(from, to) => from !== to && keys.current.set(to, keyOf(from))}
-            run={run}
-            topicsId={topicsId}
-            focused={n.id === focused?.id}
-          />
-        ))}
-      </ul>
-    );
+  const toMarkdown = (e: MouseEvent<HTMLDivElement>) => {
+    const target = e.target as HTMLElement;
+    // A click that only finishes an edit shouldn't also switch views.
+    if (wasEditing.current || target.closest('[role="button"], button, a, input, textarea') || getSelection()?.toString()) return;
+    const distance = (el: Element) => {
+      const r = el.getBoundingClientRect();
+      return Math.max(r.top - e.clientY, e.clientY - r.bottom, 0);
+    };
+    const nearest = [...box.current!.querySelectorAll('[data-note]')].sort((a, b) => distance(a) - distance(b))[0];
+    const note = notes.find((n) => n.id === (nearest as HTMLElement | undefined)?.dataset.note);
+    onMarkdown(note ? { note, y: nearest!.getBoundingClientRect().top - box.current!.getBoundingClientRect().top } : null);
+  };
 
   return (
-    <div className="note-topics">
+    <div
+      ref={box}
+      className="pad-inline pad-inline-view editable notes-box"
+      onMouseDown={() => {
+        const active = document.activeElement;
+        wasEditing.current = active !== box.current && !!active?.closest('.note-field, .note-drawer') && box.current!.contains(active);
+      }}
+      onClick={toMarkdown}
+    >
       <datalist id={topicsId}>
         {topics.map((t) => (
           <option key={t.name} value={t.name} />
         ))}
       </datalist>
-      {error != null && (
-        <p className="error" role="alert">
-          {errorText(error)}
-        </p>
-      )}
-      {undo && (
-        <div className="note-undo small" role="status">
-          <span className="ellipsis">{undo.label}</span>
-          <button type="button" className="btn" onClick={undo.run}>
-            Undo
-          </button>
-        </div>
-      )}
-      {shown.length === 0 && !ghost && props.empty}
-      {shown.map((t) => {
-        const key = topicKey(t.name);
-        const [p1, p2, p3] = PRIORITIES.map((p) => notesAt(t, p).filter(matches)) as [Note[], Note[], Note[]];
-        const more = p2.length + p3.length;
-        const open = !!needle || openTopics.has(key);
-        const all = !!needle || lowest.has(key);
-        return (
-          <section key={key} aria-label={t.name}>
-            <div className="note-topic-line">
-              {renaming === key ? (
-                <SaveInput className="input" label="Topic name" autoFocus value={t.name} onSave={(name) => run((text) => renameTopic(text, t.name, name))} onDone={() => setRenaming(null)} />
-              ) : (
-                <h3 className="grow">
-                  <button type="button" className="note-topic" aria-expanded={open} onClick={() => setOpenTopics(toggled(openTopics, key))} onDoubleClick={() => setRenaming(key)} title="Click for lower priorities, double-click to rename">
-                    <span className="ellipsis">{t.name}</span>
-                    {!needle && more > 0 && !open && <span className="mono small dim">+{more}</span>}
-                    <span className="note-chevron">
-                      <Icon name="chevron" size={14} />
-                    </span>
-                  </button>
-                </h3>
-              )}
-              <button type="button" className="ibtn bare" aria-label={`Add a note to ${t.name}`} onClick={() => setAdding(t.name)}>
-                <Icon name="plus" size={16} />
-              </button>
-            </div>
-            {isAdding(t.name) && <AddNote topic={t.name} run={run} onClose={() => setAdding(null)} />}
-            {rows(p1)}
-            {open && p2.length > 0 && <p className="note-level">P2</p>}
-            {open && rows(p2)}
-            {open && !more && <p className="dim small note-level-empty">Nothing at a lower priority.</p>}
-            {open && p3.length > 0 && !needle && (
-              <button type="button" className="note-more" aria-expanded={all} onClick={() => setLowest(toggled(lowest, key))}>
-                {all ? 'Hide P3' : `Show ${p3.length} more`}
-              </button>
-            )}
-            {open && all && needle && p3.length > 0 && <p className="note-level">P3</p>}
-            {open && all && rows(p3)}
-          </section>
-        );
-      })}
-      {ghost && (
-        <section aria-label={adding}>
-          <div className="note-topic-line">
-            <h3 className="note-topic">{adding}</h3>
-          </div>
-          <AddNote topic={adding} run={run} onClose={() => setAdding(null)} />
-        </section>
-      )}
-      {!needle && <NewTopic topicsId={topicsId} onName={setAdding} />}
+      {adding && <AddNote topicsId={topicsId} run={run} onClose={onAdded} />}
+      {notes.length === 0 && !adding && <p className="dim">{empty}</p>}
+      <ul className="notes">
+        {notes.map((n) => (
+          <NoteRow
+            key={keyOf(n.id)}
+            note={n}
+            open={open.has(keyOf(n.id))}
+            setOpen={(on) =>
+              setOpen((s) => {
+                const next = new Set(s);
+                if (on) next.add(keyOf(n.id));
+                else next.delete(keyOf(n.id));
+                return next;
+              })
+            }
+            onRename={(from, to) => from !== to && keys.current.set(to, keyOf(from))}
+            run={run}
+            topicsId={topicsId}
+            focused={n.id === focus}
+          />
+        ))}
+      </ul>
     </div>
   );
 }

@@ -66,7 +66,7 @@ export const APPS: AppDef[] = [
     name: 'Notes',
     icon: 'bulb',
     path: '/notes',
-    blurb: 'Tips, shortcuts and resolutions by topic, in three priorities. Editable as one markdown text.',
+    blurb: 'Tips, shortcuts and resolutions by topic and priority. Editable as one markdown text.',
     routes: [{ path: '/notes', Component: NotesPage }],
     widgets: [
       // The id predates priorities; changing it would move the widget in saved layouts.
