@@ -16,6 +16,7 @@ import { BurnPage, BurnWidget } from './codeburn/BurnPage';
 import { ChangelogsPage, ChangelogsWidget, FeedsPage, FeedsWidget } from './feeds/FeedReader';
 import { CostsPage, CostsWidget } from './costs/CostsPage';
 import { VaultPage, VaultWidget } from './vault/VaultPage';
+import { HomelabPage, HomelabWidget } from './homelab/HomelabPage';
 import { SecurityPage, SecurityWidget } from './security/SecurityPage';
 import { TerminalPage } from './terminal/TerminalPage';
 
@@ -84,6 +85,15 @@ export const APPS: AppDef[] = [
     blurb: 'Which secrets exist in Infisical and how long since each changed. Never their values.',
     routes: [{ path: '/vault', Component: VaultPage }],
     widgets: [{ id: 'vault.rotation', title: 'Secrets vault', size: 'half', Component: VaultWidget }],
+  },
+  {
+    id: 'homelab',
+    name: 'Homelab',
+    icon: 'server',
+    path: '/homelab',
+    blurb: 'What is up or down according to Uptime Kuma, and links to the services you run.',
+    routes: [{ path: '/homelab', Component: HomelabPage }],
+    widgets: [{ id: 'homelab.status', title: 'Homelab', size: 'half', Component: HomelabWidget }],
   },
   {
     id: 'security',

@@ -1,0 +1,105 @@
+import { and, eq } from 'drizzle-orm';
+import { z } from 'zod';
+import type { LabLink, UptimeSummary } from '../../../shared/types';
+import type { DB } from '../../db';
+import { labLinks, uptimeConnections } from '../../db/schema';
+import { type Actor, HttpError, assertSession, assertWrite, newId, parse } from '../../lib/core';
+import { seal, unseal } from '../../lib/secrets';
+import { fetchMonitors } from './kuma';
+
+const webUrl = z
+  .string()
+  .trim()
+  .max(500)
+  .refine((s) => URL.canParse(s) && /^https?:$/.test(new URL(s).protocol), 'Use a full address starting with http:// or https://');
+
+// ---- links -------------------------------------------------------------------
+
+const linkFields = {
+  name: z.string().trim().min(1).max(60),
+  url: webUrl,
+  group: z.string().trim().max(40),
+  pinned: z.boolean(),
+};
+const newLink = z.object({ ...linkFields, group: linkFields.group.default(''), pinned: linkFields.pinned.default(false) });
+const linkPatch = z.object(linkFields).partial();
+
+type LinkRow = typeof labLinks.$inferSelect;
+const toLink = ({ id, name, url, group, pinned }: LinkRow): LabLink => ({ id, name, url, group, pinned });
+const mine = (actor: Actor, id: string) => and(eq(labLinks.id, id), eq(labLinks.userId, actor.user.id));
+
+export function listLinks(db: DB, actor: Actor): LabLink[] {
+  const rows = db.select().from(labLinks).where(eq(labLinks.userId, actor.user.id)).all();
+  return rows.map(toLink).sort((a, b) => a.group.localeCompare(b.group) || a.name.localeCompare(b.name));
+}
+
+export function addLink(db: DB, actor: Actor, input: unknown): LabLink {
+  assertWrite(actor);
+  const row = { id: newId(), userId: actor.user.id, ...parse(newLink, input) };
+  return toLink(db.insert(labLinks).values(row).returning().get());
+}
+
+export function updateLink(db: DB, actor: Actor, id: string, input: unknown): LabLink {
+  assertWrite(actor);
+  const patch = parse(linkPatch, input);
+  if (!Object.keys(patch).length) throw new HttpError(400, 'Nothing to change');
+  const row = db.update(labLinks).set(patch).where(mine(actor, id)).returning().get();
+  if (!row) throw new HttpError(404, 'Link not found');
+  return toLink(row);
+}
+
+export function removeLink(db: DB, actor: Actor, id: string) {
+  assertWrite(actor);
+  if (!db.delete(labLinks).where(mine(actor, id)).returning().get()) throw new HttpError(404, 'Link not found');
+}
+
+// ---- uptime ------------------------------------------------------------------
+
+const connectionInput = z.object({
+  url: webUrl.transform((s) => s.replace(/\/+$/, '')),
+  apiKey: z.string().trim().min(1).max(200),
+});
+
+const FRESH_FOR = 30_000;
+const latest = new Map<string, UptimeSummary>(); // by user id
+
+async function check(actor: Actor, url: string, apiKey: string): Promise<UptimeSummary> {
+  const monitors = await fetchMonitors(url, apiKey, actor.user.role === 'admin');
+  return { url, monitors, checkedAt: Date.now(), error: null };
+}
+
+/** Browser only: this decides where Helm's server connects and what it sends there. */
+export async function connectUptime(db: DB, actor: Actor, input: unknown): Promise<UptimeSummary> {
+  assertSession(actor);
+  const { url, apiKey } = parse(connectionInput, input);
+  const summary = await check(actor, url, apiKey); // prove it works before saving
+  const row = { url, apiKey: seal(apiKey) };
+  db.insert(uptimeConnections)
+    .values({ userId: actor.user.id, ...row })
+    .onConflictDoUpdate({ target: uptimeConnections.userId, set: row })
+    .run();
+  latest.set(actor.user.id, summary);
+  return summary;
+}
+
+export function disconnectUptime(db: DB, actor: Actor) {
+  assertSession(actor);
+  db.delete(uptimeConnections).where(eq(uptimeConnections.userId, actor.user.id)).run();
+  latest.delete(actor.user.id);
+}
+
+export async function uptime(db: DB, actor: Actor): Promise<UptimeSummary> {
+  const row = db.select().from(uptimeConnections).where(eq(uptimeConnections.userId, actor.user.id)).get();
+  if (!row) return { url: null, monitors: [], checkedAt: null, error: null };
+  const cached = latest.get(actor.user.id);
+  if (cached?.url === row.url && Date.now() - cached.checkedAt! < FRESH_FOR) return cached;
+  let summary: UptimeSummary;
+  try {
+    summary = await check(actor, row.url, unseal(row.apiKey));
+  } catch (e) {
+    const error = e instanceof HttpError ? e.message : 'Could not read the stored Uptime Kuma key. Connect it again.';
+    summary = { url: row.url, monitors: [], checkedAt: Date.now(), error };
+  }
+  latest.set(actor.user.id, summary);
+  return summary;
+}

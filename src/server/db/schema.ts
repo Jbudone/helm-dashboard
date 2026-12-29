@@ -229,6 +229,29 @@ export const securityReports = sqliteTable('security_reports', {
   receivedAt: integer('received_at').notNull(),
 });
 
+/** A shortcut to something the user runs, shown on their Homelab page. */
+export const labLinks = sqliteTable(
+  'lab_links',
+  {
+    id: text('id').primaryKey(),
+    userId: text('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+    name: text('name').notNull(),
+    url: text('url').notNull(),
+    group: text('group_name').notNull().default(''),
+    pinned: integer('pinned', { mode: 'boolean' }).notNull().default(false),
+    createdAt: integer('created_at').notNull().$defaultFn(now),
+  },
+  (t) => [index('lab_links_user_idx').on(t.userId)],
+);
+
+/** A user's Uptime Kuma. Its API key can only read metrics. */
+export const uptimeConnections = sqliteTable('uptime_connections', {
+  userId: text('user_id').primaryKey().references(() => users.id, { onDelete: 'cascade' }),
+  url: text('url').notNull(),
+  apiKey: text('api_key').notNull(), // sealed
+  createdAt: integer('created_at').notNull().$defaultFn(now),
+});
+
 /** A passkey registered for SSH. Only its public half is here; the private key never leaves the user's authenticator. */
 export const sshKeys = sqliteTable(
   'ssh_keys',

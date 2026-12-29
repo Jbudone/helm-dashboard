@@ -9,6 +9,7 @@ import * as notes from './apps/notes/service';
 import * as burn from './apps/codeburn/service';
 import * as feedsSvc from './apps/feeds/service';
 import * as costs from './apps/costs/service';
+import * as homelab from './apps/homelab/service';
 
 interface Tool {
   name: string;
@@ -189,6 +190,13 @@ export const tools: Tool[] = [
       properties: { today: str('The caller\'s current date as YYYY-MM-DD, so stale machines are left out of the today figures') },
     },
     run: (db, a, args) => burn.summary(db, a, typeof args?.today === 'string' ? args.today : undefined),
+  },
+  {
+    name: 'get_homelab',
+    description: "The token owner's homelab: each Uptime Kuma monitor (status, response time, uptime as a 0-1 ratio, days left on its certificate), down ones first, and their saved links to services.",
+    write: false,
+    inputSchema: { type: 'object', properties: {} },
+    run: async (db, a) => ({ uptime: await homelab.uptime(db, a), links: homelab.listLinks(db, a) }),
   },
   {
     name: 'list_feed_items',
