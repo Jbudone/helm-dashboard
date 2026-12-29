@@ -29,7 +29,7 @@ const noteFields = {
   title: str('The tip itself, short enough to read at a glance'),
   topic: str('Group such as "AI tips", "Resolutions" or a tool or game name (default "General")'),
   body: str('Optional longer explanation, in markdown'),
-  priority: { type: 'integer', enum: [1, 2, 3], description: '1 = shown on the Overview, 2 = shown when its topic is opened, 3 = lowest (default 1)' },
+  priority: { enum: [1, 2, 3, 4, 'retired'], description: '1 = shown on the Overview (default), 4 = lowest, "retired" = kept but out of the way' },
 };
 
 const need = (args: any, key: string): string => {
@@ -155,8 +155,8 @@ export const tools: Tool[] = [
     name: 'list_notes',
     description: 'List the token owner\'s notes: short tips, reminders and cheatsheet entries, grouped by topic and priority.',
     write: false,
-    inputSchema: { type: 'object', properties: { topic: str('Only this topic'), priority: { type: 'integer', enum: [1, 2, 3], description: 'Only this priority' } } },
-    run: (db, a, args) => notes.listNotes(db, a, { topic: args?.topic, priority: args?.priority }),
+    inputSchema: { type: 'object', properties: { topic: str('Only this topic'), priority: { enum: [1, 2, 3, 4, 'retired'], description: 'Only this priority' } } },
+    run: (db, a, args) => notes.listNotes(db, a, { topic: args?.topic, priority: notes.readPriority(args?.priority) }),
   },
   {
     name: 'create_note',
@@ -174,7 +174,7 @@ export const tools: Tool[] = [
   },
   {
     name: 'delete_note',
-    description: 'Permanently delete a note. Prefer update_note with priority 3.',
+    description: 'Permanently delete a note. Prefer update_note with priority "retired".',
     write: true,
     inputSchema: { type: 'object', properties: { id: str('Note id') }, required: ['id'] },
     run: (db, a, args) => (notes.deleteNote(db, a, need(args, 'id')), { ok: true }),

@@ -1441,189 +1441,193 @@ p {
 
 /* ---- notes --------------------------------------------------------------- */
 
-.note-topics {
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
+.notes-box.invalid {
+  border-color: var(--bad);
 }
 .notes {
   margin: 0;
   padding: 0;
   list-style: none;
 }
-.note-topic-line,
-.note-line {
-  display: flex;
-  align-items: center;
-}
-.note-topic-line h3 {
-  min-width: 0;
-}
-.note-topic {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  max-width: 100%;
-  min-height: 36px;
-  padding: 0 6px;
-  border: 0;
-  background: transparent;
-  font: var(--head-weight) 14px var(--font-head);
-  text-align: left;
-}
-.note-topic:hover {
-  color: var(--accent);
-}
-.note-chevron {
-  flex: none;
-  display: grid;
-  color: var(--dim);
-  transition: transform 0.15s ease;
-}
-[aria-expanded='true'] > .note-chevron {
-  transform: rotate(90deg);
-}
-.note-line {
-  min-height: 34px;
-  border-radius: var(--r-box);
-}
-.note-line:hover,
-.note-line:focus-within {
-  background: var(--hover);
-}
-.note-head {
-  flex: 1;
-  min-width: 0;
-  display: flex;
-  align-items: baseline;
-  min-height: 34px;
-  padding: 6px 0;
-  border: 0;
-  background: transparent;
-  text-align: left;
-}
-.note-bullet {
-  flex: none;
-  width: 24px;
-  padding: 0;
-  border: 0;
-  background: transparent;
-  color: var(--accent);
-  text-align: center;
-}
-.note-title {
-  min-width: 0;
+.note {
+  position: relative;
+  padding: 4px 0 4px 18px;
+  line-height: 1.6;
   overflow-wrap: anywhere;
 }
-.note.p2 .note-title,
-.note.p3 .note-title {
-  color: var(--text-2);
+.note::before {
+  content: '•';
+  position: absolute;
+  left: 3px;
+  color: var(--accent);
 }
-.note.p3 .note-title,
-.note.p3 .note-bullet {
+.note.focused {
+  background: var(--hover);
+}
+.note-topic {
   color: var(--dim);
 }
-.note-title .faint {
+.at-3 .note-title,
+.at-4 .note-title {
+  color: var(--text-2);
+}
+.at-retired .note-title {
+  color: var(--dim);
+}
+.at-3::before,
+.at-4::before,
+.at-retired::before {
   color: var(--faint);
 }
-.note-title-edit {
-  flex: 1;
-  min-width: 0;
-  min-height: 34px;
+.note-part {
+  cursor: text;
+  border-radius: 3px;
+}
+.note-part:hover {
+  background: var(--hover);
+}
+.note-dots,
+.note-priority {
+  cursor: pointer;
+  color: var(--dim);
+  padding: 0 3px;
+}
+.note-priority {
+  font: 500 11px var(--font-mono);
+}
+/* Shown on hover and keyboard focus; always there on touch screens. */
+@media (hover: hover) {
+  /* They sit in the row's right padding, so they never add an empty line. */
+  .note {
+    padding-right: 56px;
+  }
+  .note-priority,
+  .note-dots.on-hover {
+    opacity: 0;
+    white-space: nowrap;
+  }
+  .note-priority {
+    margin-right: -80px;
+  }
+  .note-dots.on-hover {
+    margin-right: -20px;
+  }
+  .note-dots.on-hover + .note-priority {
+    position: relative;
+    left: 20px;
+  }
+  .note-body {
+    margin-right: -56px;
+  }
+  .note:hover > .note-part,
+  .note:focus-within > .note-part {
+    opacity: 1;
+  }
+}
+.note-field {
+  field-sizing: content;
+  min-width: 4ch;
+  max-width: 100%;
+  margin: 0;
   padding: 0;
   border: 0;
+  border-radius: 0;
+  outline: none;
+  box-shadow: 0 1px 0 var(--accent);
   background: transparent;
   color: var(--text);
   font: inherit;
-  font-weight: 500;
+  line-height: inherit;
+  vertical-align: bottom;
+  resize: none;
 }
-.note-move {
-  flex: none;
-  color: var(--faint);
+.note-drawer {
+  display: inline-flex;
+  vertical-align: middle;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-box);
+  overflow: hidden;
+  animation: note-drawer 0.15s ease-out;
 }
-@media (pointer: fine) {
-  .note-topic-line .ibtn,
-  .note-line .ibtn {
-    height: 34px;
-    min-height: 34px;
-  }
+.note-drawer button {
+  min-height: 26px;
+  padding: 0 9px;
+  border: 0;
+  background: var(--card);
+  color: var(--text-2);
+  font: 500 11px var(--font-mono);
 }
-.note-line:hover .note-move,
-.note-move:focus-visible {
+.note-drawer button + button {
+  border-left: 1px solid var(--line-soft);
+}
+.note-drawer button:hover,
+.note-drawer button:focus-visible {
+  background: var(--hover);
   color: var(--text);
 }
+.note-drawer button.on {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+@media (pointer: coarse) {
+  .note-drawer button {
+    min-height: 40px;
+    padding: 0 12px;
+  }
+}
+@keyframes note-drawer {
+  from {
+    clip-path: inset(0 100% 0 0);
+  }
+  to {
+    clip-path: inset(0);
+  }
+}
 .note-body {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  padding: 2px 8px 14px 24px;
+  margin-block: 4px 8px;
+  padding-left: 12px;
+  border-left: 2px solid var(--line-strong);
 }
 .note-desc {
   cursor: text;
-  border-radius: var(--r-box);
 }
 .note-desc:hover {
   background: var(--hover);
 }
-.note-desc .md {
-  min-height: 0;
-  padding: 0;
-  border: 0;
-  background: transparent;
-}
 .note-desc-edit {
-  field-sizing: content;
-  max-height: 50vh;
+  display: block;
+  width: 100%;
+  margin-bottom: 8px;
+  font: 400 13px/1.6 var(--font-mono);
 }
-.note-topic-edit {
-  flex: 0 1 160px;
-  width: 160px;
+.note-add {
+  display: flex;
+  gap: 8px;
+  padding: 4px 0 8px 18px;
 }
-.note-level {
-  margin: 6px 0 0 24px;
-  font: 500 10.5px var(--font-mono);
-  color: var(--faint);
+.note-add .note-topic {
+  flex: none;
+  max-width: 40%;
+  min-width: 8ch;
 }
-.note-level-empty {
-  margin-left: 24px;
+.note-add .note-title {
+  flex: 1;
+  min-width: 0;
 }
-.note-more {
-  min-height: 34px;
-  padding: 0 24px;
+.note-link {
+  min-height: 28px;
+  padding: 0 4px;
   border: 0;
   background: transparent;
   color: var(--dim);
   font-size: 12px;
 }
-.note-more:hover {
+.note-link:hover {
   color: var(--accent);
 }
-.note-new-topic {
-  align-self: flex-start;
-}
-.note-undo {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  padding: 4px 4px 4px 12px;
-  border: 1px solid var(--line);
-  border-radius: var(--r-ctl);
-}
-.note-undo .ellipsis {
-  flex: 1;
-  min-width: 0;
-}
-.notes-text {
-  min-height: 60vh;
-}
-.notes-text.invalid {
-  border-color: var(--bad);
-}
 @media (prefers-reduced-motion: reduce) {
-  .note-chevron {
-    transition: none;
+  .note-drawer {
+    animation: none;
   }
 }
 

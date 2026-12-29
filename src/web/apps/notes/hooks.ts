@@ -38,7 +38,7 @@ export function useNotes() {
         // Already part of the saved text; the mutation reports real failures.
       }
     }
-    return { loaded: saved !== undefined, error: query.error, text, topics: parseNotes(text) };
+    return { loaded: saved !== undefined, saving: pending.length > 0, error: query.error, text, topics: parseNotes(text) };
   }, [saved, query.error, pending]);
 }
 

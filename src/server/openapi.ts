@@ -76,7 +76,7 @@ const paths: Record<string, Partial<Record<Method, object>>> = {
     get: op('List your notes by topic, then priority', {
       params: [
         { name: 'topic', in: 'query', schema: { type: 'string' } },
-        { name: 'priority', in: 'query', schema: { enum: [1, 2, 3] } },
+        { name: 'priority', in: 'query', schema: { enum: [1, 2, 3, 4, 'retired'] } },
       ],
       returns: list('Note'),
     }),
@@ -156,7 +156,7 @@ const noteInput = {
   title: s,
   topic: { ...s, description: 'Default "General"' },
   body: { ...s, description: 'Optional details in markdown' },
-  priority: { enum: [1, 2, 3], description: '1 = on the Overview (default), 2 = shown when its topic is opened, 3 = lowest' },
+  priority: { enum: [1, 2, 3, 4, 'retired'], description: '1 = on the Overview (default), 4 = lowest, retired = kept but out of the way' },
 };
 const padSummary = {
   id: s, title: s, excerpt: s, updatedAt: n, createdAt: n, owner: ref('UserRef'), role,
@@ -195,7 +195,7 @@ export const openapi = {
       Pad: obj({ ...padSummary, content: s }),
       PadInput: obj({ title: s, content: s }),
       PadPatch: obj({ title: s, content: s, append: { type: 'string', description: 'Appended on a new line' } }),
-      Note: obj({ id: s, ...noteInput, created: { type: ['string', 'null'], format: 'date' }, history: { type: 'array', items: obj({ priority: { enum: [1, 2, 3] }, date: { ...s, format: 'date' } }) } }),
+      Note: obj({ id: s, ...noteInput, created: { type: ['string', 'null'], format: 'date' }, history: { type: 'array', items: obj({ priority: { enum: [1, 2, 3, 4, 'retired'] }, date: { ...s, format: 'date' } }) } }),
       NoteInput: obj(noteInput, ['title']),
       NotePatch: obj(noteInput),
       NotesDoc: obj({ text: s, version: n }, ['text', 'version']),
