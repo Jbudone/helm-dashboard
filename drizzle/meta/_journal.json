@@ -40,8 +40,15 @@
     {
       "idx": 5,
       "version": "6",
-      "when": 1798522786324,
-      "tag": "0005_violet_valkyrie",
+      "when": 1798524791723,
+      "tag": "0005_premium_next_avengers",
+      "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "6",
+      "when": 1798587863146,
+      "tag": "0006_amazing_shinobi_shaw",
       "breakpoints": true
     }
   ]

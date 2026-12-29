@@ -30,6 +30,19 @@ services:
 
 Then `docker compose pull && docker compose up -d`.
 
+### Automatic updates
+
+`deploy/helm-update.sh` keeps a compose-run Helm on the newest `latest` image. Install it once, as the user who runs the containers:
+
+```sh
+curl -fsSLo /tmp/helm-update.sh https://raw.githubusercontent.com/Jbudone/helm-dashboard/main/deploy/helm-update.sh
+bash /tmp/helm-update.sh install      # add HELM_CONTAINER=name in front if the container isn't called "helm"
+```
+
+From then on a push to `main` runs the tests, publishes the image, and reaches the server within about two minutes. Before each update the database is copied to `/data/backups` (the last five are kept). If the new version isn't healthy within a minute, the previous image is started again; the database is not rolled back, so migrations must keep working with the previous version. The server's current version is in `/var/tmp/helm-update/<container>`, and the log is in `~/.local/share/helm-update/<container>/update.log`.
+
+The installed script does not update itself; rerun the install to change it. To stop automatic updates, delete the `helm-update` line with `crontab -e`.
+
 ## Develop
 
 ```sh
@@ -50,7 +63,7 @@ After changing `src/server/db/schema.ts`, run `bun run db:generate` and commit t
 | --- | --- |
 | Tasks: projects, todos with priority, due date and footnotes | built |
 | Scratchpad: markdown pads with autosave and preview | built |
-| Notes: short tips and reminders by topic, brought back for review less and less often until retired | built |
+| Notes: short tips and reminders by topic and priority, editable in place or as one markdown text | built |
 | Code burn: AI coding spend from CodeBurn, pushed by each machine | built |
 | Secrets vault: secret names and age from Infisical, never values | built |
 | API costs: Anthropic, OpenAI, OpenRouter and manual entries | built |

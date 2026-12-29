@@ -1,231 +1,350 @@
-import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
-import { DAILY_REVIEWS, dueNotes } from '../../../shared/notes';
-import type { Note } from '../../../shared/types';
-import { errorText } from '../../api';
-import { timeAgo } from '../../lib/dates';
-import { ConfirmButton, Icon } from '../../ui';
+import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react';
+import { PRIORITIES, addNote, allNotes, editNote, noteId, priorityName, type Topic } from '../../../shared/notes';
+import type { Note, Priority } from '../../../shared/types';
 import { Markdown } from '../scratchpad/PadsPage';
-import { useCreateNote, useDeleteNote, useNotes, useReviewNote, useUpdateNote } from './hooks';
+import type { Spot } from './MarkdownEditor';
+import { today, type RunEdit } from './hooks';
 
+const AUTOSAVE_MS = 800;
 const LAST_TOPIC = 'helm.notes.topic';
+const day = (date: string) => new Date(`${date}T00:00:00`).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
 
-export const topicsOf = (notes: Note[]) => [...new Set(notes.map((n) => n.topic))].sort((a, b) => a.localeCompare(b));
-
-function TopicInput({ value, onChange, className = 'input' }: { value: string; onChange: (v: string) => void; className?: string }) {
-  const topics = topicsOf(useNotes().data ?? []);
-  const listId = useId();
+/** Text that acts as a button but still wraps like text. */
+function Clickable(props: { className: string; label?: string; title?: string; expanded?: boolean; onUse: (e?: MouseEvent) => void; children: ReactNode }) {
   return (
-    <>
-      <input className={className} list={listId} aria-label="Topic" placeholder="Topic" maxLength={60} value={value} onChange={(e) => onChange(e.target.value)} />
-      <datalist id={listId}>
-        {topics.map((t) => (
-          <option key={t} value={t} />
-        ))}
-      </datalist>
-    </>
+    <span
+      role="button"
+      tabIndex={0}
+      className={`note-part ${props.className}`}
+      aria-label={props.label}
+      aria-expanded={props.expanded}
+      title={props.title}
+      onClick={(e) => !getSelection()?.toString() && props.onUse(e)}
+      onKeyDown={(e) => {
+        if (e.key !== 'Enter' && e.key !== ' ') return;
+        e.preventDefault();
+        props.onUse();
+      }}
+    >
+      {props.children}
+    </span>
   );
 }
 
-/** Type, Enter, done. The topic sticks, so several notes in a row are quick. */
-export function AddNote() {
-  const create = useCreateNote();
-  const [title, setTitle] = useState('');
-  const [topic, setTopic] = useState(() => localStorage.getItem(LAST_TOPIC) ?? '');
-  const [body, setBody] = useState('');
-  const [details, setDetails] = useState(false);
-  const titleRef = useRef<HTMLInputElement>(null);
+/** Where in the clicked text the pointer was, so editing starts there. */
+function clickedOffset(e?: MouseEvent): number | null {
+  if (!e) return null;
+  if (document.caretPositionFromPoint) return document.caretPositionFromPoint(e.clientX, e.clientY)?.offset ?? null;
+  return document.caretRangeFromPoint?.(e.clientX, e.clientY)?.startOffset ?? null;
+}
 
+/** Text that turns into a field in place. Enter or leaving saves, Esc doesn't. */
+function EditableText(props: { className: string; label: string; value: string; max: number; list?: string; onSave: (v: string) => void }) {
+  const [draft, setDraft] = useState<string | null>(null);
+  const caret = useRef<number | null>(null);
+  const cancelled = useRef(false);
+  const ref = useRef<HTMLInputElement & HTMLTextAreaElement>(null);
+  const editing = draft !== null;
+
+  useLayoutEffect(() => {
+    if (!editing) return;
+    const at = caret.current ?? ref.current!.value.length;
+    ref.current!.focus({ preventScroll: true });
+    ref.current!.setSelectionRange(at, at);
+  }, [editing]);
+
+  if (!editing) {
+    return (
+      <Clickable
+        className={props.className}
+        label={`${props.label}: ${props.value}. Edit`}
+        onUse={(e) => {
+          caret.current = clickedOffset(e);
+          setDraft(props.value);
+        }}
+      >
+        {props.value}
+      </Clickable>
+    );
+  }
+  const field = {
+    ref,
+    className: `note-field ${props.className}`,
+    'aria-label': props.label,
+    maxLength: props.max,
+    value: draft,
+    onChange: (e: { target: { value: string } }) => setDraft(e.target.value),
+    onKeyDown: (e: KeyboardEvent<HTMLElement>) => {
+      if (e.key !== 'Enter' && e.key !== 'Escape') return;
+      e.preventDefault();
+      cancelled.current = e.key === 'Escape';
+      e.currentTarget.blur();
+    },
+    onBlur: () => {
+      const next = draft.trim();
+      if (!cancelled.current && next && next !== props.value) props.onSave(next);
+      cancelled.current = false;
+      setDraft(null);
+    },
+  };
+  // Only an input can suggest topics; only a textarea can wrap a long note.
+  return props.list ? <input {...field} list={props.list} /> : <textarea {...field} rows={1} />;
+}
+
+/** Rendered description; click it to edit. Saves while you type. */
+function Description({ note, run, onEmpty }: { note: Note; run: RunEdit; onEmpty: () => void }) {
+  const [draft, setDraft] = useState<string | null>(note.body ? null : '');
+  const latest = useRef({ draft, note, run });
+  latest.current = { draft, note, run };
+
+  const flush = () => {
+    const { draft, note, run } = latest.current;
+    if (draft !== null && draft.trimEnd() !== note.body) run((text) => editNote(text, note.id, { body: draft }, today()));
+  };
+  useEffect(() => {
+    if (draft === null) return;
+    const t = setTimeout(flush, AUTOSAVE_MS);
+    return () => clearTimeout(t);
+  }, [draft]);
+  useEffect(() => () => flush(), []);
+
+  if (draft === null) {
+    return (
+      <div
+        className="note-desc"
+        role="button"
+        tabIndex={0}
+        aria-label="Edit description"
+        onClick={(e) => !(e.target as HTMLElement).closest('a') && !getSelection()?.toString() && setDraft(note.body)}
+        onKeyDown={(e) => {
+          if (e.key !== 'Enter' || e.target !== e.currentTarget) return;
+          e.preventDefault();
+          setDraft(note.body);
+        }}
+      >
+        <Markdown source={note.body} />
+      </div>
+    );
+  }
+  return (
+    <textarea
+      className="note-field note-desc-edit"
+      aria-label="Description (markdown)"
+      placeholder="Description, in markdown…"
+      autoFocus
+      rows={2}
+      maxLength={20000}
+      value={draft}
+      onFocus={(e) => e.currentTarget.setSelectionRange(draft.length, draft.length)}
+      onChange={(e) => setDraft(e.target.value)}
+      onKeyDown={(e) => e.key === 'Escape' && e.currentTarget.blur()}
+      onBlur={() => {
+        flush();
+        setDraft(null);
+        if (!draft.trim()) onEmpty();
+      }}
+    />
+  );
+}
+
+/** "[P1]", which opens into the choice of priorities. */
+function PriorityPicker({ note, onPick }: { note: Note; onPick: (p: Priority) => void }) {
+  const [open, setOpen] = useState(false);
+  if (!open) {
+    return (
+      <Clickable className="note-priority" label={`Priority: ${priorityName(note.priority)}. Change`} expanded={false} onUse={() => setOpen(true)}>
+        [{priorityName(note.priority)}]
+      </Clickable>
+    );
+  }
+  return (
+    <span
+      className="note-drawer"
+      role="group"
+      aria-label={`Priority of ${note.title}`}
+      onBlur={(e) => !e.currentTarget.contains(e.relatedTarget) && setOpen(false)}
+      onKeyDown={(e) => e.key === 'Escape' && setOpen(false)}
+    >
+      {PRIORITIES.map((p) => (
+        <button
+          key={p}
+          type="button"
+          autoFocus={p === note.priority}
+          className={p === note.priority ? 'on' : ''}
+          aria-pressed={p === note.priority}
+          onClick={() => {
+            setOpen(false);
+            if (p !== note.priority) onPick(p);
+          }}
+        >
+          {p === 'retired' ? (note.priority === p ? 'retired' : 'retire') : priorityName(p)}
+        </button>
+      ))}
+    </span>
+  );
+}
+
+interface RowProps {
+  note: Note;
+  open: boolean;
+  setOpen: (open: boolean) => void;
+  /** Tells the list a note's id is about to change, so it stays open. */
+  onRename: (from: string, to: string) => void;
+  run: RunEdit;
+  topicsId: string;
+  focused: boolean;
+}
+
+/** • (topic) note … [P1] — every part of it edits in place. */
+function NoteRow({ note, open, setOpen, onRename, run, topicsId, focused }: RowProps) {
+  const ref = useRef<HTMLLIElement>(null);
+  useEffect(() => {
+    if (focused) ref.current?.scrollIntoView({ block: 'center' });
+  }, [focused]);
+
+  const change = (patch: { title?: string; topic?: string }) => {
+    if (run((text) => editNote(text, note.id, patch, today()))) onRename(note.id, noteId(patch.topic ?? note.topic, patch.title ?? note.title));
+  };
+  const setPriority = (priority: Priority) =>
+    run((text) => editNote(text, note.id, { priority }, today()), priority === 'retired' ? `Retired “${note.title}”` : `Moved “${note.title}” to ${priorityName(priority)}`);
+
+  return (
+    <li ref={ref} className={`note at-${note.priority} ${focused ? 'focused' : ''}`} data-note={note.id}>
+      <span className="note-topic">
+        (
+        <EditableText className="" label="Topic" value={note.topic} max={60} list={topicsId} onSave={(topic) => change({ topic })} />)
+      </span>{' '}
+      <EditableText className="note-title" label="Note" value={note.title} max={300} onSave={(title) => change({ title })} />{' '}
+      <Clickable
+        className={`note-dots ${note.body ? '' : 'on-hover'}`}
+        label={note.body ? `Description of ${note.title}` : `Add a description to ${note.title}`}
+        title={note.body ? undefined : 'Add a description'}
+        expanded={open}
+        onUse={() => setOpen(!open)}
+      >
+        …
+      </Clickable>{' '}
+      <PriorityPicker note={note} onPick={setPriority} />
+      {open && (
+        <div className="note-body">
+          <Description note={note} run={run} onEmpty={() => setOpen(false)} />
+          <p className="dim small">
+            {[note.created && `Created ${day(note.created)}`, ...note.history.map((h) => `${priorityName(h.priority)} since ${day(h.date)}`)].filter(Boolean).join(' · ')}
+          </p>
+        </div>
+      )}
+    </li>
+  );
+}
+
+/** Type, Enter, repeat. The topic sticks. Esc or leaving it empty closes it. */
+function AddNote({ topicsId, run, onClose }: { topicsId: string; run: RunEdit; onClose: () => void }) {
+  const [topic, setTopic] = useState(() => localStorage.getItem(LAST_TOPIC) ?? '');
+  const [title, setTitle] = useState('');
+  const add = () => {
+    if (!title.trim()) return true;
+    if (!run((text) => addNote(text, { title, topic }, today()))) return false;
+    localStorage.setItem(LAST_TOPIC, topic.trim());
+    setTitle('');
+    return true;
+  };
   return (
     <form
       className="note-add"
       onSubmit={(e) => {
         e.preventDefault();
-        if (!title.trim() || create.isPending) return;
-        create.mutate(
-          { title, topic, body },
-          {
-            onSuccess: () => {
-              localStorage.setItem(LAST_TOPIC, topic.trim());
-              setTitle('');
-              setBody('');
-              setDetails(false);
-              titleRef.current?.focus();
-            },
-          },
-        );
+        if (title.trim()) add();
+        else onClose();
       }}
+      onKeyDown={(e) => e.key === 'Escape' && onClose()}
+      onBlur={(e) => !e.currentTarget.contains(e.relatedTarget) && document.hasFocus() && add() && onClose()}
     >
-      <div className="note-add-row">
-        <input ref={titleRef} className="input note-add-title" aria-label="New note" placeholder="Something to remember…" maxLength={300} value={title} onChange={(e) => setTitle(e.target.value)} />
-        <TopicInput className="input note-add-topic" value={topic} onChange={setTopic} />
-        <button type="button" className="btn" aria-expanded={details} onClick={() => setDetails(!details)}>
-          Details
-        </button>
-        <button className="btn primary" disabled={create.isPending || !title.trim()}>
-          Add
-        </button>
-      </div>
-      {details && (
-        <textarea className="textarea" rows={4} aria-label="Details (optional, markdown)" placeholder="Longer description, in markdown…" maxLength={20000} value={body} onChange={(e) => setBody(e.target.value)} />
-      )}
-      {create.error && <p className="error">{errorText(create.error)}</p>}
-    </form>
-  );
-}
-
-function EditNote({ note, onClose }: { note: Note; onClose: () => void }) {
-  const update = useUpdateNote();
-  const remove = useDeleteNote();
-  const [title, setTitle] = useState(note.title);
-  const [topic, setTopic] = useState(note.topic);
-  const [body, setBody] = useState(note.body);
-  return (
-    <form
-      className="col"
-      onSubmit={(e) => {
-        e.preventDefault();
-        update.mutate({ id: note.id, title, topic, body }, { onSuccess: onClose });
-      }}
-    >
-      <input className="input" aria-label="Note" autoFocus required maxLength={300} value={title} onChange={(e) => setTitle(e.target.value)} />
-      <TopicInput value={topic} onChange={setTopic} />
-      <textarea className="textarea" rows={6} aria-label="Details (markdown)" placeholder="Longer description, in markdown…" maxLength={20000} value={body} onChange={(e) => setBody(e.target.value)} />
-      {(update.error || remove.error) && <p className="error">{errorText(update.error ?? remove.error)}</p>}
-      <div className="row wrap" style={{ gap: 8 }}>
-        <button className="btn primary" disabled={update.isPending || !title.trim()}>
-          Save
-        </button>
-        <button type="button" className="btn" onClick={onClose}>
-          Cancel
-        </button>
-        <span className="grow" />
-        <ConfirmButton label="Delete" confirm="Really delete?" onConfirm={() => remove.mutate(note.id)} />
-      </div>
-    </form>
-  );
-}
-
-const day = (ms: number) => new Date(ms).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
-
-/** One note: a headline that opens to its details and actions. */
-export function NoteRow({ note, showTopic, focused }: { note: Note; showTopic?: boolean; focused?: boolean }) {
-  const review = useReviewNote();
-  const update = useUpdateNote();
-  const [open, setOpen] = useState(false);
-  const [editing, setEditing] = useState(false);
-  const ref = useRef<HTMLDivElement>(null);
-  const panelId = useId();
-  const busy = review.isPending || update.isPending;
-  const error = review.error ?? update.error;
-
-  useEffect(() => {
-    if (!focused) return;
-    setOpen(true);
-    ref.current?.scrollIntoView({ block: 'center' });
-  }, [focused]);
-
-  return (
-    <div ref={ref} className={`note ${note.retiredAt ? 'retired' : ''}`}>
-      <button type="button" className="note-head" aria-expanded={open} aria-controls={panelId} onClick={() => setOpen(!open)}>
-        <span className="note-chevron">
-          <Icon name="chevron" size={16} />
-        </span>
-        <span className="note-title">{note.title}</span>
-        {note.body && !open && <span className="dim" title="Has details">…</span>}
-        {note.pinned && (
-          <span className="note-pin">
-            <Icon name="pin" size={14} />
-            <span className="sr-only">Pinned</span>
-          </span>
-        )}
-        {showTopic && <span className="badge">{note.topic}</span>}
+      <input className="note-field note-topic" aria-label="Topic of the new note" placeholder="General" list={topicsId} maxLength={60} value={topic} onChange={(e) => setTopic(e.target.value)} />
+      <input className="note-field note-title" aria-label="New note" placeholder="New note, then Enter" autoFocus maxLength={300} value={title} onChange={(e) => setTitle(e.target.value)} />
+      <button className="sr-only" tabIndex={-1}>
+        Add
       </button>
-      {open && (
-        <div className="note-body" id={panelId}>
-          {editing ? (
-            <EditNote note={note} onClose={() => setEditing(false)} />
-          ) : (
-            <>
-              {note.body && <Markdown source={note.body} />}
-              <div className="row wrap" style={{ gap: 8 }}>
-                {note.retiredAt ? (
-                  <button type="button" className="btn" disabled={busy} onClick={() => update.mutate({ id: note.id, retired: false })}>
-                    Restore
-                  </button>
-                ) : (
-                  <>
-                    <button type="button" className="btn" disabled={busy} title="Bring it back after a longer gap" onClick={() => review.mutate({ id: note.id, outcome: 'keep' })}>
-                      Keep practicing
-                    </button>
-                    <button type="button" className="btn" disabled={busy} title="Retire it: hidden, but still searchable" onClick={() => review.mutate({ id: note.id, outcome: 'got_it' })}>
-                      Got it
-                    </button>
-                    <button type="button" className="btn" disabled={busy} aria-pressed={note.pinned} title="Pinned notes come back at least weekly" onClick={() => update.mutate({ id: note.id, pinned: !note.pinned })}>
-                      {note.pinned ? 'Unpin' : 'Pin'}
-                    </button>
-                  </>
-                )}
-                <button type="button" className="btn ghost" onClick={() => setEditing(true)}>
-                  Edit
-                </button>
-              </div>
-              <p className="dim small">
-                Added {timeAgo(note.createdAt)} ·{' '}
-                {note.retiredAt ? `retired ${timeAgo(note.retiredAt)}` : note.nextReviewAt <= Date.now() ? 'ready to review' : `back ${day(note.nextReviewAt)}`}
-              </p>
-            </>
-          )}
-          {error && <p className="error">{errorText(error)}</p>}
-        </div>
-      )}
-    </div>
+    </form>
   );
 }
 
-/** Today's handful of due notes. Stops at DAILY_REVIEWS so a backlog never becomes a chore. */
-export function ReviewList({ notes }: { notes: Note[] }) {
-  const [more, setMore] = useState(false);
-  const due = dueNotes(notes, Date.now());
-  const midnight = new Date().setHours(0, 0, 0, 0);
-  const reviewed = notes.filter((n) => (n.lastReviewedAt ?? 0) >= midnight).length;
-  const shown = more ? due : due.slice(0, Math.max(0, DAILY_REVIEWS - reviewed));
-  const waiting = due.length - shown.length;
-  return (
-    <div className="notes">
-      {shown.map((n) => (
-        <NoteRow key={n.id} note={n} showTopic />
-      ))}
-      {shown.length === 0 && <p className="dim">{reviewed ? 'Done for today.' : 'Nothing to review. New notes come back the next day.'}</p>}
-      {waiting > 0 && (
-        <div>
-          <button type="button" className="btn ghost" onClick={() => setMore(true)}>
-            Show {waiting} more waiting
-          </button>
-        </div>
-      )}
-    </div>
-  );
+interface ListProps {
+  topics: Topic[];
+  notes: Note[];
+  run: RunEdit;
+  focus: string | null;
+  adding: boolean;
+  onAdded: () => void;
+  onMarkdown: (spot: Spot | null) => void;
+  empty: string;
 }
 
-/** A collapsible group of notes. */
-export function NoteGroup(props: { title: string; count: number; open: boolean; onToggle: () => void; children: ReactNode }) {
-  const id = useId();
+/** The boxed list. Clicking anywhere that isn't a note's own text opens the markdown there. */
+export function NoteList({ topics, notes, run, focus, adding, onAdded, onMarkdown, empty }: ListProps) {
+  const topicsId = useId();
+  const box = useRef<HTMLDivElement>(null);
+  const wasEditing = useRef(false);
+  const [open, setOpen] = useState(() => new Set<string>(focus ? [focus] : []));
+  const keys = useRef(new Map<string, string>()); // a renamed note keeps its first id as React key
+  const keyOf = (id: string) => keys.current.get(id) ?? id;
+
+  // Arriving from the jump menu.
+  useEffect(() => {
+    if (focus && allNotes(topics).some((n) => n.id === focus && n.body)) setOpen((s) => new Set(s).add(keyOf(focus)));
+    else if (focus) setOpen((s) => new Set([...s].filter((k) => k !== keyOf(focus))));
+  }, [focus]);
+
+  const toMarkdown = (e: MouseEvent<HTMLDivElement>) => {
+    const target = e.target as HTMLElement;
+    // A click that only finishes an edit shouldn't also switch views.
+    if (wasEditing.current || target.closest('[role="button"], button, a, input, textarea') || getSelection()?.toString()) return;
+    const distance = (el: Element) => {
+      const r = el.getBoundingClientRect();
+      return Math.max(r.top - e.clientY, e.clientY - r.bottom, 0);
+    };
+    const nearest = [...box.current!.querySelectorAll('[data-note]')].sort((a, b) => distance(a) - distance(b))[0];
+    const note = notes.find((n) => n.id === (nearest as HTMLElement | undefined)?.dataset.note);
+    onMarkdown(note ? { note, y: nearest!.getBoundingClientRect().top - box.current!.getBoundingClientRect().top } : null);
+  };
+
   return (
-    <section aria-label={props.title}>
-      <h3>
-        <button type="button" className="note-group" aria-expanded={props.open} aria-controls={id} onClick={props.onToggle}>
-          <span className="note-chevron">
-            <Icon name="chevron" size={16} />
-          </span>
-          <span>{props.title}</span>
-          <span className="mono small dim">{props.count}</span>
-        </button>
-      </h3>
-      {props.open && (
-        <div className="notes" id={id}>
-          {props.children}
-        </div>
-      )}
-    </section>
+    <div
+      ref={box}
+      className="pad-inline pad-inline-view editable notes-box"
+      onMouseDown={() => {
+        const active = document.activeElement;
+        wasEditing.current = active !== box.current && !!active?.closest('.note-field, .note-drawer') && box.current!.contains(active);
+      }}
+      onClick={toMarkdown}
+    >
+      <datalist id={topicsId}>
+        {topics.map((t) => (
+          <option key={t.name} value={t.name} />
+        ))}
+      </datalist>
+      {adding && <AddNote topicsId={topicsId} run={run} onClose={onAdded} />}
+      {notes.length === 0 && !adding && <p className="dim">{empty}</p>}
+      <ul className="notes">
+        {notes.map((n) => (
+          <NoteRow
+            key={keyOf(n.id)}
+            note={n}
+            open={open.has(keyOf(n.id))}
+            setOpen={(on) =>
+              setOpen((s) => {
+                const next = new Set(s);
+                if (on) next.add(keyOf(n.id));
+                else next.delete(keyOf(n.id));
+                return next;
+              })
+            }
+            onRename={(from, to) => from !== to && keys.current.set(to, keyOf(from))}
+            run={run}
+            topicsId={topicsId}
+            focused={n.id === focus}
+          />
+        ))}
+      </ul>
+    </div>
   );
 }

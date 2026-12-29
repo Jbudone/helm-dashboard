@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { enabledApps } from '../apps/registry';
+import { PRIORITIES, allNotes, priorityName } from '../../shared/notes';
 import { useNotes } from '../apps/notes/hooks';
 import { usePads, useProjects, useTodos, useUser } from '../hooks';
 import { Icon, type IconName, Modal } from '../ui';
@@ -19,7 +20,7 @@ export function CommandPalette({ onClose }: { onClose: () => void }) {
   const projects = useProjects().data ?? [];
   const todos = useTodos().data ?? [];
   const pads = usePads().data ?? [];
-  const notes = useNotes().data ?? [];
+  const notes = useNotes().topics;
   const [q, setQ] = useState('');
   const [cursor, setCursor] = useState(0);
 
@@ -30,9 +31,9 @@ export function CommandPalette({ onClose }: { onClose: () => void }) {
       { key: 'settings', label: 'Settings', hint: 'Go to', icon: 'settings', to: '/settings' },
       ...projects.map((p): Hit => ({ key: `p-${p.id}`, label: p.name, hint: 'Project', icon: 'tasks', to: `/todos?project=${p.id}` })),
       ...pads.map((p): Hit => ({ key: `pad-${p.id}`, label: p.title, hint: 'Pad', icon: 'pad', to: `/pads/${p.id}` })),
-      ...[...notes]
-        .sort((a, b) => Number(!!a.retiredAt) - Number(!!b.retiredAt))
-        .map((n): Hit => ({ key: `n-${n.id}`, label: n.title, hint: n.retiredAt ? 'Retired note' : n.topic, icon: 'bulb', to: `/notes?note=${n.id}` })),
+      ...allNotes(notes)
+        .sort((a, b) => PRIORITIES.indexOf(a.priority) - PRIORITIES.indexOf(b.priority))
+        .map((n): Hit => ({ key: `n-${n.id}`, label: n.title, hint: `${n.topic} · ${priorityName(n.priority)}`, icon: 'bulb', to: `/notes?note=${n.id}` })),
       ...todos
         .filter((t) => !t.done)
         .map((t): Hit => ({ key: `t-${t.id}`, label: t.title, hint: 'Task', icon: 'tasks', to: `/todos?project=${t.projectId}` })),

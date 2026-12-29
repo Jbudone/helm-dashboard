@@ -286,20 +286,26 @@ export type TerminalServerMessage =
 
 // ---- Notes ----------------------------------------------------------------------
 
-/** A short reminder that comes back for review until it is retired. */
+/** 1 = always on the Overview, 4 = lowest. Retired notes are kept but out of the way. */
+export type Priority = 1 | 2 | 3 | 4 | 'retired';
+
+/** One note, as read from the user's notes text (format: src/shared/notes.ts). */
 export interface Note {
+  /** Derived from topic + title, so it changes when either does. */
   id: string;
   topic: string;
+  priority: Priority;
   title: string;
   /** Optional longer description, in markdown. */
   body: string;
-  /** Pinned notes keep coming back at least weekly. */
-  pinned: boolean;
-  /** Position in REVIEW_DAYS (src/shared/notes.ts): how far apart reviews are now. */
-  level: number;
-  nextReviewAt: number;
-  lastReviewedAt: number | null;
-  retiredAt: number | null;
-  createdAt: number;
-  updatedAt: number;
+  /** YYYY-MM-DD */
+  created: string | null;
+  /** Every priority the note has had, oldest first. */
+  history: { priority: Priority; date: string }[];
+}
+
+/** All of a user's notes. `version` goes up with every save. */
+export interface NotesDoc {
+  text: string;
+  version: number;
 }

@@ -73,27 +73,23 @@ const paths: Record<string, Partial<Record<Method, object>>> = {
     delete: op('Remove a member (owner), or leave a pad (yourself)', { params: [idParam(), idParam('userId')], returns: ok }),
   },
   '/notes': {
-    get: op('List your notes, newest first', {
+    get: op('List your notes by topic, then priority', {
       params: [
         { name: 'topic', in: 'query', schema: { type: 'string' } },
-        { name: 'due', in: 'query', description: 'true = only notes due for review, most overdue first', schema: { type: 'boolean' } },
-        { name: 'retired', in: 'query', description: 'true = only retired, false = only active', schema: { type: 'boolean' } },
+        { name: 'priority', in: 'query', schema: { enum: [1, 2, 3, 4, 'retired'] } },
       ],
       returns: list('Note'),
     }),
-    post: op('Create a note', { body: ref('NoteInput'), returns: ref('Note'), status: 201 }),
+    post: op('Add a note', { body: ref('NoteInput'), returns: ref('Note'), status: 201 }),
+  },
+  '/notes/text': {
+    get: op('All your notes as one markdown text', { returns: ref('NotesDoc') }),
+    put: op('Replace the whole text. 400 explains a syntax error with its line; 409 means the text changed since the version you sent', { body: ref('NotesDoc'), returns: ref('NotesDoc') }),
   },
   '/notes/{id}': {
     get: op('Get a note', { params: [idParam()], returns: ref('Note') }),
-    patch: op('Change, pin, retire or restore a note', { params: [idParam()], body: ref('NotePatch'), returns: ref('Note') }),
+    patch: op('Change a note or its priority. Its id changes when the title or topic does', { params: [idParam()], body: ref('NotePatch'), returns: ref('Note') }),
     delete: op('Delete a note', { params: [idParam()], returns: ok }),
-  },
-  '/notes/{id}/review': {
-    post: op('Record a review: keep practicing (returns after a longer gap) or got it (retires the note)', {
-      params: [idParam()],
-      body: obj({ outcome: { enum: ['keep', 'got_it'] } }, ['outcome']),
-      returns: ref('Note'),
-    }),
   },
   '/codeburn': {
     get: op('AI coding spend across your machines, as reported by CodeBurn', {
@@ -167,7 +163,7 @@ const noteInput = {
   title: s,
   topic: { ...s, description: 'Default "General"' },
   body: { ...s, description: 'Optional details in markdown' },
-  pinned: { ...b, description: 'Comes back at least weekly' },
+  priority: { enum: [1, 2, 3, 4, 'retired'], description: '1 = on the Overview (default), 4 = lowest, retired = kept but out of the way' },
 };
 const padSummary = {
   id: s, title: s, excerpt: s, updatedAt: n, createdAt: n, owner: ref('UserRef'), role,
@@ -243,9 +239,10 @@ export const openapi = {
       Pad: obj({ ...padSummary, content: s }),
       PadInput: obj({ title: s, content: s }),
       PadPatch: obj({ title: s, content: s, append: { type: 'string', description: 'Appended on a new line' } }),
-      Note: obj({ id: s, ...noteInput, level: n, nextReviewAt: n, lastReviewedAt: { type: ['number', 'null'] }, retiredAt: { type: ['number', 'null'] }, createdAt: n, updatedAt: n }),
+      Note: obj({ id: s, ...noteInput, created: { type: ['string', 'null'], format: 'date' }, history: { type: 'array', items: obj({ priority: { enum: [1, 2, 3, 4, 'retired'] }, date: { ...s, format: 'date' } }) } }),
       NoteInput: obj(noteInput, ['title']),
-      NotePatch: obj({ ...noteInput, retired: { type: 'boolean' } }),
+      NotePatch: obj(noteInput),
+      NotesDoc: obj({ text: s, version: n }, ['text', 'version']),
     },
   },
 };

@@ -1,109 +1,132 @@
-import { and, desc, eq } from 'drizzle-orm';
+import { and, eq } from 'drizzle-orm';
 import { z } from 'zod';
 import type { DB } from '../../db';
-import { notes } from '../../db/schema';
-import { type Actor, HttpError, assertWrite, newId, parse } from '../../lib/core';
-import { PINNED_MAX_LEVEL, REVIEW_DAYS, dueNotes, nextReview } from '../../../shared/notes';
-import type { Note } from '../../../shared/types';
+import { noteDocs, notes as oldNotes } from '../../db/schema';
+import { type Actor, HttpError, assertWrite, parse } from '../../lib/core';
+import { NotesError, PRIORITIES, addNote, allNotes, editNote, isDate, parseNotes, removeNote, stampNotes } from '../../../shared/notes';
+import type { Note, NotesDoc, Priority } from '../../../shared/types';
 
-const DEFAULT_TOPIC = 'General';
+const MAX_TEXT = 500_000;
 
+/** The caller's date, so notes made in the evening aren't dated tomorrow by a server on UTC. */
+const today = z.string().refine(isDate, 'Expected a date like 2026-12-28').optional();
 const title = z.string().trim().min(1).max(300);
 const topic = z.string().trim().max(60);
 const body = z.string().max(20_000);
+const priority = z.literal(PRIORITIES, 'Expected 1, 2, 3, 4 or "retired"');
 
-const noteInput = z.object({ title, topic: topic.default(''), body: body.default(''), pinned: z.boolean().default(false) });
-const notePatch = z.object({
-  title: title.optional(),
-  topic: topic.optional(),
-  body: body.optional(),
-  pinned: z.boolean().optional(),
-  retired: z.boolean().optional(),
-});
-const reviewInput = z.object({ outcome: z.enum(['keep', 'got_it']) });
+const noteInput = z.object({ title, topic: topic.optional(), body: body.optional(), priority: priority.optional(), today });
+const notePatch = noteInput.partial();
+const docInput = z.object({ text: z.string().max(MAX_TEXT, 'Your notes are too long to save'), version: z.number().int(), today });
 
-function toNote({ userId: _userId, ...note }: typeof notes.$inferSelect): Note {
-  return note;
+const dateOf = (ms: number) => {
+  const d = new Date(ms);
+  return [d.getFullYear(), d.getMonth() + 1, d.getDate()].map((n) => String(n).padStart(2, '0')).join('-');
+};
+
+/** Turns the format's own errors into a 400 with the same message. */
+function edit<T>(fn: () => T): T {
+  try {
+    return fn();
+  } catch (e) {
+    if (e instanceof NotesError) throw new HttpError(400, e.message);
+    throw e;
+  }
 }
 
-const mine = (actor: Actor, id: string) => and(eq(notes.id, id), eq(notes.userId, actor.user.id));
-
-/** Reuses an existing topic's spelling, so "games" joins "Games". */
-function resolveTopic(db: DB, actor: Actor, wanted: string): string {
-  if (!wanted) return DEFAULT_TOPIC;
-  const known = db.selectDistinct({ topic: notes.topic }).from(notes).where(eq(notes.userId, actor.user.id)).all();
-  return known.find((k) => k.topic.toLowerCase() === wanted.toLowerCase())?.topic ?? wanted;
+/** The note in `after` that `before` doesn't have. */
+function added(before: string, after: string): Note | undefined {
+  const known = new Set(allNotes(parseNotes(before)).map((n) => n.id));
+  return allNotes(parseNotes(after)).find((n) => !known.has(n.id));
 }
 
-export function listNotes(db: DB, actor: Actor, filter: { due?: boolean; topic?: string; retired?: boolean } = {}): Note[] {
-  let out = db.select().from(notes).where(eq(notes.userId, actor.user.id)).orderBy(desc(notes.createdAt)).all().map(toNote);
-  if (filter.topic) out = out.filter((n) => n.topic.toLowerCase() === filter.topic!.toLowerCase());
-  if (filter.retired !== undefined) out = out.filter((n) => !!n.retiredAt === filter.retired);
-  return filter.due ? dueNotes(out, Date.now()) : out;
+/** Notes from the old review-based app: active ones become P1, retired ones stay retired. */
+function convertOldNotes(db: DB, actor: Actor): string {
+  const rows = db.select().from(oldNotes).where(eq(oldNotes.userId, actor.user.id)).orderBy(oldNotes.topic, oldNotes.createdAt).all();
+  let text = '';
+  for (const row of rows) {
+    // Two notes could share a name before.
+    const add = (n: number): string => {
+      try {
+        return addNote(text, { ...row, title: n === 1 ? row.title : `${row.title} (${n})` }, dateOf(row.createdAt));
+      } catch (e) {
+        if (e instanceof NotesError && n < 1000) return add(n + 1);
+        throw e;
+      }
+    };
+    const next = add(1);
+    text = row.retiredAt ? editNote(next, added(text, next)!.id, { priority: 'retired' }, dateOf(row.retiredAt)) : next;
+  }
+  return text;
+}
+
+export function getDoc(db: DB, actor: Actor): NotesDoc {
+  const read = () => db.select({ text: noteDocs.text, version: noteDocs.version }).from(noteDocs).where(eq(noteDocs.userId, actor.user.id)).get();
+  const doc = read();
+  if (doc) return doc;
+  db.insert(noteDocs).values({ userId: actor.user.id, text: convertOldNotes(db, actor) }).onConflictDoNothing().run();
+  return read()!;
+}
+
+function save(db: DB, actor: Actor, text: string, version: number): NotesDoc {
+  if (text.length > MAX_TEXT) throw new HttpError(400, 'Your notes are full');
+  const doc = db
+    .update(noteDocs)
+    .set({ text, version: version + 1, updatedAt: Date.now() })
+    .where(and(eq(noteDocs.userId, actor.user.id), eq(noteDocs.version, version)))
+    .returning({ text: noteDocs.text, version: noteDocs.version })
+    .get();
+  if (!doc) throw new HttpError(409, 'Your notes were changed somewhere else in the meantime');
+  return doc;
+}
+
+/** Replaces the whole text, if `version` is still the latest. */
+export function putDoc(db: DB, actor: Actor, input: unknown): NotesDoc {
+  assertWrite(actor);
+  const data = parse(docInput, input);
+  getDoc(db, actor);
+  const text = edit(() => stampNotes(data.text.replace(/\r\n?/g, '\n'), data.today ?? dateOf(Date.now())));
+  return save(db, actor, text, data.version);
+}
+
+/** Reads a priority from a query string or tool call; anything else is refused. */
+export const readPriority = (v: unknown): Priority | undefined =>
+  v === undefined ? undefined : parse(priority, v === 'retired' ? v : Number(v));
+
+export function listNotes(db: DB, actor: Actor, filter: { topic?: string; priority?: Priority } = {}): Note[] {
+  return allNotes(parseNotes(getDoc(db, actor).text))
+    .filter((n) => !filter.topic || n.topic.toLowerCase() === filter.topic.toLowerCase())
+    .filter((n) => !filter.priority || n.priority === filter.priority);
 }
 
 export function getNote(db: DB, actor: Actor, id: string): Note {
-  const row = db.select().from(notes).where(mine(actor, id)).get();
-  if (!row) throw new HttpError(404, 'Note not found');
-  return toNote(row);
+  const note = listNotes(db, actor).find((n) => n.id === id);
+  if (!note) throw new HttpError(404, 'Note not found');
+  return note;
+}
+
+/** Runs an edit and returns the note it added or changed. */
+function change(db: DB, actor: Actor, id: string | null, fn: (text: string) => string): Note | undefined {
+  const doc = getDoc(db, actor);
+  const { text } = save(db, actor, edit(() => fn(doc.text)), doc.version);
+  return added(doc.text, text) ?? allNotes(parseNotes(text)).find((n) => n.id === id);
 }
 
 export function createNote(db: DB, actor: Actor, input: unknown): Note {
   assertWrite(actor);
-  const data = parse(noteInput, input);
-  const id = newId();
-  const now = Date.now();
-  db.insert(notes)
-    .values({ ...data, id, userId: actor.user.id, topic: resolveTopic(db, actor, data.topic), nextReviewAt: nextReview(0, now) })
-    .run();
-  return getNote(db, actor, id);
+  const { today, ...fields } = parse(noteInput, input);
+  return change(db, actor, null, (text) => addNote(text, fields, today ?? dateOf(Date.now())))!;
 }
 
 export function updateNote(db: DB, actor: Actor, id: string, input: unknown): Note {
   assertWrite(actor);
-  const note = getNote(db, actor, id);
-  const { retired, ...data } = parse(notePatch, input);
-  const now = Date.now();
-  const patch: Partial<typeof notes.$inferInsert> = { ...data, updatedAt: now };
-
-  // Changing only the case of the note's own topic is a rename, not a match.
-  if (data.topic !== undefined && data.topic.toLowerCase() !== note.topic.toLowerCase()) {
-    patch.topic = resolveTopic(db, actor, data.topic);
-  }
-  if (data.pinned) {
-    patch.level = Math.min(note.level, PINNED_MAX_LEVEL);
-    patch.nextReviewAt = Math.min(note.nextReviewAt, nextReview(patch.level, now));
-  }
-  if (retired === true && !note.retiredAt) {
-    patch.retiredAt = now;
-  } else if (retired === false && note.retiredAt) {
-    // Back from retirement: start the schedule over.
-    patch.retiredAt = null;
-    patch.level = 0;
-    patch.nextReviewAt = nextReview(0, now);
-  }
-  db.update(notes).set(patch).where(mine(actor, id)).run();
-  return getNote(db, actor, id);
-}
-
-/** "keep" brings the note back after a longer gap; "got_it" retires it. */
-export function reviewNote(db: DB, actor: Actor, id: string, input: unknown): Note {
-  assertWrite(actor);
-  const note = getNote(db, actor, id);
-  const { outcome } = parse(reviewInput, input);
-  if (note.retiredAt) throw new HttpError(409, 'This note is retired; restore it first');
-  const now = Date.now();
-  if (outcome === 'got_it') {
-    db.update(notes).set({ retiredAt: now, lastReviewedAt: now }).where(mine(actor, id)).run();
-  } else {
-    const level = Math.min(note.level + 1, note.pinned ? PINNED_MAX_LEVEL : REVIEW_DAYS.length - 1);
-    db.update(notes).set({ level, nextReviewAt: nextReview(level, now), lastReviewedAt: now }).where(mine(actor, id)).run();
-  }
-  return getNote(db, actor, id);
+  getNote(db, actor, id);
+  const { today, ...patch } = parse(notePatch, input);
+  return change(db, actor, id, (text) => editNote(text, id, patch, today ?? dateOf(Date.now())))!;
 }
 
 export function deleteNote(db: DB, actor: Actor, id: string) {
   assertWrite(actor);
   getNote(db, actor, id);
-  db.delete(notes).where(mine(actor, id)).run();
+  change(db, actor, null, (text) => removeNote(text, id));
 }
