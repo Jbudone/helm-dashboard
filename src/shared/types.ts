@@ -243,3 +243,23 @@ export type TerminalServerMessage =
   | { t: 'sign'; id: number; challenge: string; credentialId: string; rpId: string }
   | { t: 'exit'; code: number | null }
   | { t: 'error'; message: string };
+
+// ---- Notes ----------------------------------------------------------------------
+
+/** A short reminder that comes back for review until it is retired. */
+export interface Note {
+  id: string;
+  topic: string;
+  title: string;
+  /** Optional longer description, in markdown. */
+  body: string;
+  /** Pinned notes keep coming back at least weekly. */
+  pinned: boolean;
+  /** Position in REVIEW_DAYS (src/shared/notes.ts): how far apart reviews are now. */
+  level: number;
+  nextReviewAt: number;
+  lastReviewedAt: number | null;
+  retiredAt: number | null;
+  createdAt: number;
+  updatedAt: number;
+}

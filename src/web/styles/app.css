@@ -395,6 +395,7 @@ p {
 }
 .search {
   flex: 1 1 320px;
+  min-width: 0;
   max-width: 560px;
   position: relative;
   display: flex;
@@ -1436,6 +1437,95 @@ p {
   color: var(--dim);
   display: flex;
   align-items: flex-start;
+}
+
+/* ---- notes --------------------------------------------------------------- */
+
+.note-add {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.note-add-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.note-add-title {
+  flex: 1 1 240px;
+}
+.note-add-topic {
+  flex: 1 1 120px;
+  width: 140px;
+}
+.notes {
+  display: flex;
+  flex-direction: column;
+}
+.note + .note {
+  border-top: 1px solid var(--line-soft);
+}
+.note-head,
+.note-group {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 44px;
+  padding: 8px;
+  border: 0;
+  border-radius: var(--r-box);
+  background: transparent;
+  text-align: left;
+}
+[data-theme='bento'] .note-head,
+[data-theme='bento'] .note-group {
+  border-radius: var(--r-ctl);
+}
+.note-head:hover,
+.note-group:hover {
+  background: var(--hover);
+}
+.note-title {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.note-chevron {
+  flex: none;
+  display: grid;
+  color: var(--dim);
+  transition: transform 0.15s ease;
+}
+[aria-expanded='true'] > .note-chevron {
+  transform: rotate(90deg);
+}
+.note-pin {
+  display: grid;
+  color: var(--accent);
+}
+h3 + .notes {
+  padding-left: 14px;
+}
+.note-body {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 4px 8px 14px 34px;
+}
+.note-body .md {
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+.note.retired .note-title {
+  color: var(--dim);
+}
+@media (prefers-reduced-motion: reduce) {
+  .note-chevron {
+    transition: none;
+  }
 }
 
 /* ---- dialogs ------------------------------------------------------------- */

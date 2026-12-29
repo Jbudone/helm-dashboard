@@ -8,6 +8,7 @@ import type { ComponentType } from 'react';
 import type { OverviewItem, UserSettings, WidgetSize } from '../../shared/types';
 import type { IconName } from '../ui';
 import { PadsPage, ScratchpadWidget } from './scratchpad/PadsPage';
+import { NotesPage, NotesWidget } from './notes/NotesPage';
 import { TodosPage } from './todos/TodosPage';
 import { DueSoonWidget, ProjectsWidget } from './todos/widgets';
 import { KpiWidget } from '../pages/kpis';
@@ -59,6 +60,15 @@ export const APPS: AppDef[] = [
       { path: '/pads/:id', Component: PadsPage },
     ],
     widgets: [{ id: 'pads.open', title: 'Scratchpad', size: 'half', Component: ScratchpadWidget }],
+  },
+  {
+    id: 'notes',
+    name: 'Notes',
+    icon: 'bulb',
+    path: '/notes',
+    blurb: 'Tips, shortcuts and resolutions that come back for review until you know them.',
+    routes: [{ path: '/notes', Component: NotesPage }],
+    widgets: [{ id: 'notes.review', title: 'Notes to review', size: 'half', Component: NotesWidget }],
   },
   {
     id: 'vault',

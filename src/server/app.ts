@@ -7,6 +7,7 @@ import { type Env, HttpError } from './lib/core';
 import { account } from './routes/account';
 import { todosRoutes } from './apps/todos/routes';
 import { padsRoutes } from './apps/scratchpad/routes';
+import { notesRoutes } from './apps/notes/routes';
 import { codeburnRoutes } from './apps/codeburn/routes';
 import { feedsRoutes } from './apps/feeds/routes';
 import { costsRoutes } from './apps/costs/routes';
@@ -41,6 +42,7 @@ export function createApp(db: DB, opts: { staticDir?: string } = {}) {
   app.route('/api', account);
   app.route('/api', todosRoutes);
   app.route('/api', padsRoutes);
+  app.route('/api', notesRoutes);
   app.route('/api', codeburnRoutes);
   app.route('/api', feedsRoutes);
   app.route('/api', costsRoutes);
