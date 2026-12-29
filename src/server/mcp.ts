@@ -29,7 +29,7 @@ const noteFields = {
   title: str('The tip itself, short enough to read at a glance'),
   topic: str('Group such as "AI tips", "Resolutions" or a tool or game name (default "General")'),
   body: str('Optional longer explanation, in markdown'),
-  pinned: { type: 'boolean', description: 'Pinned notes keep coming back at least weekly' },
+  priority: { type: 'integer', enum: [1, 2, 3], description: '1 = shown on the Overview, 2 = shown when its topic is opened, 3 = lowest (default 1)' },
 };
 
 const need = (args: any, key: string): string => {
@@ -153,61 +153,28 @@ export const tools: Tool[] = [
   },
   {
     name: 'list_notes',
-    description: 'List the token owner\'s notes: short tips, reminders and cheatsheet entries grouped by topic, newest first.',
+    description: 'List the token owner\'s notes: short tips, reminders and cheatsheet entries, grouped by topic and priority.',
     write: false,
-    inputSchema: {
-      type: 'object',
-      properties: {
-        topic: str('Only this topic'),
-        due: { type: 'boolean', description: 'true = only notes due for review, most overdue first' },
-        retired: { type: 'boolean', description: 'true = only retired notes, false = only active ones (default: both)' },
-      },
-    },
-    run: (db, a, args) => notes.listNotes(db, a, { topic: args?.topic, due: args?.due === true, retired: args?.retired }),
+    inputSchema: { type: 'object', properties: { topic: str('Only this topic'), priority: { type: 'integer', enum: [1, 2, 3], description: 'Only this priority' } } },
+    run: (db, a, args) => notes.listNotes(db, a, { topic: args?.topic, priority: args?.priority }),
   },
   {
     name: 'create_note',
-    description: 'Save a short tip, reminder or shortcut. It comes back for review the next day, then less and less often.',
+    description: 'Save a short tip, reminder or shortcut. New notes start at priority 1 and stay there until the owner lowers them.',
     write: true,
-    inputSchema: {
-      type: 'object',
-      properties: { ...noteFields },
-      required: ['title'],
-    },
+    inputSchema: { type: 'object', properties: { ...noteFields }, required: ['title'] },
     run: (db, a, args) => notes.createNote(db, a, args),
   },
   {
     name: 'update_note',
-    description: 'Change a note: title, topic, details, pinned state, or retire/restore it.',
+    description: 'Change a note\'s title, topic, details or priority. Its id changes when the title or topic does, so use the returned one.',
     write: true,
-    inputSchema: {
-      type: 'object',
-      properties: {
-        id: str('Note id'),
-        ...noteFields,
-        retired: { type: 'boolean', description: 'true = retire (hidden but kept), false = bring back' },
-      },
-      required: ['id'],
-    },
+    inputSchema: { type: 'object', properties: { id: str('Note id'), ...noteFields }, required: ['id'] },
     run: (db, a, args) => notes.updateNote(db, a, need(args, 'id'), omit(args, 'id')),
   },
   {
-    name: 'review_note',
-    description: 'Record that the token owner reviewed a note. Only call this when they say so.',
-    write: true,
-    inputSchema: {
-      type: 'object',
-      properties: {
-        id: str('Note id'),
-        outcome: { type: 'string', enum: ['keep', 'got_it'], description: 'keep = keep practicing (returns after a longer gap), got_it = retire it' },
-      },
-      required: ['id', 'outcome'],
-    },
-    run: (db, a, args) => notes.reviewNote(db, a, need(args, 'id'), omit(args, 'id')),
-  },
-  {
     name: 'delete_note',
-    description: 'Permanently delete a note. Prefer update_note with retired: true.',
+    description: 'Permanently delete a note. Prefer update_note with priority 3.',
     write: true,
     inputSchema: { type: 'object', properties: { id: str('Note id') }, required: ['id'] },
     run: (db, a, args) => (notes.deleteNote(db, a, need(args, 'id')), { ok: true }),

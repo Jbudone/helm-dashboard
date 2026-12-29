@@ -29,7 +29,6 @@ const PATHS: Record<string, ReactNode> = {
   trash: <><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13" /></>,
   bulb: <><path d="M9 18h6M10 21h4" /><path d="M8.500 14.500a6 6 0 1 1 7 0c-.6.5-.8 1-.8 1.500H9.300c0-.5-.2-1-.8-1.500z" /></>,
   chevron: <path d="M9 6l6 6-6 6" />,
-  pin: <path d="M9 4h6l-1 6 3 3v2H7v-2l3-3zM12 15v6" />,
   expand: <path d="M4 12h16M4 12l4-4M4 12l4 4M20 12l-4-4M20 12l-4 4" />,
 };
 

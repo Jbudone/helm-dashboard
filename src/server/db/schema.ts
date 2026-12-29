@@ -110,7 +110,15 @@ export const padMembers = sqliteTable(
   (t) => [primaryKey({ columns: [t.padId, t.userId] }), index('pad_members_user_idx').on(t.userId)],
 );
 
-/** A short reminder or tip, resurfaced for review until retired. Private to its user. */
+/** All of a user's notes as one text (format: src/shared/notes.ts). Private to its user. */
+export const noteDocs = sqliteTable('note_docs', {
+  userId: text('user_id').primaryKey().references(() => users.id, { onDelete: 'cascade' }),
+  text: text('text').notNull(),
+  version: integer('version').notNull().default(1),
+  updatedAt: integer('updated_at').notNull().$defaultFn(now),
+});
+
+/** Notes from before noteDocs. Only read, once per user, to write their first text. */
 export const notes = sqliteTable(
   'notes',
   {
@@ -120,7 +128,7 @@ export const notes = sqliteTable(
     title: text('title').notNull(),
     body: text('body').notNull().default(''),
     pinned: integer('pinned', { mode: 'boolean' }).notNull().default(false),
-    level: integer('level').notNull().default(0), // index into REVIEW_DAYS
+    level: integer('level').notNull().default(0),
     nextReviewAt: integer('next_review_at').notNull(),
     lastReviewedAt: integer('last_reviewed_at'),
     retiredAt: integer('retired_at'),

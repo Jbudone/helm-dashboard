@@ -63,7 +63,7 @@ After changing `src/server/db/schema.ts`, run `bun run db:generate` and commit t
 | --- | --- |
 | Tasks: projects, todos with priority, due date and footnotes | built |
 | Scratchpad: markdown pads with autosave and preview | built |
-| Notes: short tips and reminders by topic, brought back for review less and less often until retired | built |
+| Notes: short tips and reminders by topic in three priorities, editable in place or as one markdown text | built |
 | Code burn: AI coding spend from CodeBurn, pushed by each machine | built |
 | Secrets vault: secret names and age from Infisical, never values | built |
 | API costs: Anthropic, OpenAI, OpenRouter and manual entries | built |
