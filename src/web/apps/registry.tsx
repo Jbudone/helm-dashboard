@@ -66,9 +66,12 @@ export const APPS: AppDef[] = [
     name: 'Notes',
     icon: 'bulb',
     path: '/notes',
-    blurb: 'Tips, shortcuts and resolutions that come back for review until you know them.',
+    blurb: 'Tips, shortcuts and resolutions by topic, in three priorities. Editable as one markdown text.',
     routes: [{ path: '/notes', Component: NotesPage }],
-    widgets: [{ id: 'notes.review', title: 'Notes to review', size: 'half', Component: NotesWidget }],
+    widgets: [
+      // The id predates priorities; changing it would move the widget in saved layouts.
+      { id: 'notes.review', title: 'Notes', size: 'half', Component: NotesWidget },
+    ],
   },
   {
     id: 'vault',
