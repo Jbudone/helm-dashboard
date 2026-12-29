@@ -19,7 +19,14 @@ env:
   IMAGE: ghcr.io/jbudone/helm-dashboard
 
 jobs:
+  # Live servers follow `latest`, so nothing is published unless the tests pass.
+  test:
+    uses: ./.github/workflows/ci.yml
+    permissions:
+      contents: read
+
   build:
+    needs: test
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
