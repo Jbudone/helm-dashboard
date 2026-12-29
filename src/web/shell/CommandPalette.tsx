@@ -26,7 +26,7 @@ export function CommandPalette({ onClose }: { onClose: () => void }) {
   const hits = useMemo(() => {
     const all: Hit[] = [
       { key: 'home', label: 'Overview', hint: 'Go to', icon: 'home', to: '/' },
-      ...enabledApps(me.settings).map((a): Hit => ({ key: `app-${a.id}`, label: a.name, hint: 'Go to', icon: a.icon, to: a.path })),
+      ...enabledApps(me).map((a): Hit => ({ key: `app-${a.id}`, label: a.name, hint: 'Go to', icon: a.icon, to: a.path })),
       { key: 'settings', label: 'Settings', hint: 'Go to', icon: 'settings', to: '/settings' },
       ...projects.map((p): Hit => ({ key: `p-${p.id}`, label: p.name, hint: 'Project', icon: 'tasks', to: `/todos?project=${p.id}` })),
       ...pads.map((p): Hit => ({ key: `pad-${p.id}`, label: p.title, hint: 'Pad', icon: 'pad', to: `/pads/${p.id}` })),

@@ -10,7 +10,7 @@ export function KpiWidget() {
   const pads = usePads().data ?? [];
   const me = useUser();
   const burn = useBurn().data;
-  const showBurn = !!burn?.devices.length && enabledApps(me.settings).some((a) => a.id === 'codeburn');
+  const showBurn = !!burn?.devices.length && enabledApps(me).some((a) => a.id === 'codeburn');
 
   const active = new Map(projects.filter((p) => !p.archived).map((p) => [p.id, p]));
   const mine = todos.filter((t) => active.has(t.projectId));

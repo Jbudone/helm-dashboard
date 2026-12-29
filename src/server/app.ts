@@ -12,6 +12,7 @@ import { codeburnRoutes } from './apps/codeburn/routes';
 import { feedsRoutes } from './apps/feeds/routes';
 import { costsRoutes } from './apps/costs/routes';
 import { vaultRoutes } from './apps/vault/routes';
+import { securityRoutes } from './apps/security/routes';
 import { terminalRoutes } from './apps/terminal/routes';
 import { mcpRoutes } from './mcp';
 import { openapi } from './openapi';
@@ -47,6 +48,7 @@ export function createApp(db: DB, opts: { staticDir?: string } = {}) {
   app.route('/api', feedsRoutes);
   app.route('/api', costsRoutes);
   app.route('/api', vaultRoutes);
+  app.route('/api', securityRoutes);
   app.route('/api', terminalRoutes);
   app.route('/api', mcpRoutes);
   app.all('/api/*', (c) => c.json({ error: 'Not found' }, 404));

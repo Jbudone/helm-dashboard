@@ -2,7 +2,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import type { Me } from '../../shared/types';
 import { api, errorText } from '../api';
-import { APPS, enabledApps } from '../apps/registry';
+import { availableApps, enabledApps } from '../apps/registry';
 import {
   useCreateInvite,
   useCreateToken,
@@ -79,9 +79,9 @@ function Appearance() {
 function Apps() {
   const me = useUser();
   const save = useSaveSettings();
-  const enabled = enabledApps(me.settings);
+  const enabled = enabledApps(me);
   const enabledIds = enabled.map((a) => a.id);
-  const disabled = APPS.filter((a) => !enabledIds.includes(a.id));
+  const disabled = availableApps(me).filter((a) => !enabledIds.includes(a.id));
   const set = (ids: string[]) => save.mutate({ ...me.settings, apps: ids });
   const move = (i: number, by: -1 | 1) => {
     const next = [...enabledIds];

@@ -5,7 +5,7 @@
 // To add an app: build its page/widgets in src/web/apps/<id>/, add an entry below,
 // and mount its API router in src/server/app.ts.
 import type { ComponentType } from 'react';
-import type { OverviewItem, UserSettings, WidgetSize } from '../../shared/types';
+import type { Me, OverviewItem, WidgetSize } from '../../shared/types';
 import type { IconName } from '../ui';
 import { PadsPage, ScratchpadWidget } from './scratchpad/PadsPage';
 import { NotesPage, NotesWidget } from './notes/NotesPage';
@@ -16,6 +16,7 @@ import { BurnPage, BurnWidget } from './codeburn/BurnPage';
 import { ChangelogsPage, ChangelogsWidget, FeedsPage, FeedsWidget } from './feeds/FeedReader';
 import { CostsPage, CostsWidget } from './costs/CostsPage';
 import { VaultPage, VaultWidget } from './vault/VaultPage';
+import { SecurityPage, SecurityWidget } from './security/SecurityPage';
 import { TerminalPage } from './terminal/TerminalPage';
 
 export interface WidgetDef {
@@ -33,6 +34,8 @@ export interface AppDef {
   blurb: string;
   routes?: { path: string; Component: ComponentType }[];
   widgets?: WidgetDef[];
+  /** Offered to admins only. The app's API must refuse everyone else itself. */
+  adminOnly?: boolean;
   planned?: { source: string; points: string[] };
 }
 
@@ -78,6 +81,16 @@ export const APPS: AppDef[] = [
     blurb: 'Which secrets exist in Infisical and how long since each changed. Never their values.',
     routes: [{ path: '/vault', Component: VaultPage }],
     widgets: [{ id: 'vault.rotation', title: 'Secrets vault', size: 'half', Component: VaultWidget }],
+  },
+  {
+    id: 'security',
+    name: 'IT & security',
+    icon: 'shield',
+    path: '/security',
+    blurb: 'What needs attention on your PC, and whether its protections and jobs are running.',
+    adminOnly: true,
+    routes: [{ path: '/security', Component: SecurityPage }],
+    widgets: [{ id: 'security.status', title: 'IT & security', size: 'half', Component: SecurityWidget }],
   },
   {
     id: 'codeburn',
@@ -128,11 +141,17 @@ export const APPS: AppDef[] = [
 /** Widgets that belong to the shell rather than to one app. */
 const CORE_WIDGETS: WidgetDef[] = [{ id: 'core.kpis', title: 'Summary', size: 'full', Component: KpiWidget }];
 
+type Viewer = Pick<Me, 'role' | 'settings'>;
+
+/** The apps this user may turn on. */
+export const availableApps = (me: Viewer) => APPS.filter((a) => !a.adminOnly || me.role === 'admin');
+
 /** A user's enabled apps, in their menu order. */
-export function enabledApps(settings: UserSettings): AppDef[] {
-  if (!settings.apps) return APPS;
-  const byId = new Map(APPS.map((a) => [a.id, a]));
-  return settings.apps.map((id) => byId.get(id)).filter((a): a is AppDef => !!a);
+export function enabledApps(me: Viewer): AppDef[] {
+  const available = availableApps(me);
+  if (!me.settings.apps) return available;
+  const byId = new Map(available.map((a) => [a.id, a]));
+  return me.settings.apps.map((id) => byId.get(id)).filter((a): a is AppDef => !!a);
 }
 
 export interface PlacedWidget extends OverviewItem {
@@ -140,11 +159,11 @@ export interface PlacedWidget extends OverviewItem {
 }
 
 /** Saved layout merged with what is currently available: unknown ids drop out, new widgets append. */
-export function overviewLayout(settings: UserSettings): PlacedWidget[] {
-  const available = [...CORE_WIDGETS, ...enabledApps(settings).flatMap((a) => a.widgets ?? [])];
+export function overviewLayout(me: Viewer): PlacedWidget[] {
+  const available = [...CORE_WIDGETS, ...enabledApps(me).flatMap((a) => a.widgets ?? [])];
   const byId = new Map(available.map((w) => [w.id, w]));
   const out: PlacedWidget[] = [];
-  for (const item of settings.overview ?? []) {
+  for (const item of me.settings.overview ?? []) {
     const def = byId.get(item.id);
     if (def) {
       out.push({ ...item, def });

@@ -213,6 +213,14 @@ export const vaultConnections = sqliteTable(
   (t) => [index('vault_connections_user_idx').on(t.userId)],
 );
 
+/** The latest IT & security report pushed by an admin's PC. Statuses and counts only. */
+export const securityReports = sqliteTable('security_reports', {
+  userId: text('user_id').primaryKey().references(() => users.id, { onDelete: 'cascade' }),
+  payload: text('payload').notNull(), // validated report JSON
+  generatedAt: integer('generated_at').notNull(),
+  receivedAt: integer('received_at').notNull(),
+});
+
 /** A passkey registered for SSH. Only its public half is here; the private key never leaves the user's authenticator. */
 export const sshKeys = sqliteTable(
   'ssh_keys',
