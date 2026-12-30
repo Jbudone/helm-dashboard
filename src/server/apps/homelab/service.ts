@@ -11,7 +11,9 @@ const webUrl = z
   .string()
   .trim()
   .max(500)
-  .refine((s) => URL.canParse(s) && /^https?:$/.test(new URL(s).protocol), 'Use a full address starting with http:// or https://');
+  .refine((s) => URL.canParse(s) && /^https?:$/.test(new URL(s).protocol), 'Use a full address starting with http:// or https://')
+  // Addresses are shown on the page and to agents, so they must not carry a sign-in.
+  .refine((s) => !URL.canParse(s) || (!new URL(s).username && !new URL(s).password), 'Leave the username and password out of the address');
 
 // ---- links -------------------------------------------------------------------
 
@@ -56,7 +58,7 @@ export function removeLink(db: DB, actor: Actor, id: string) {
 // ---- uptime ------------------------------------------------------------------
 
 const connectionInput = z.object({
-  url: webUrl.transform((s) => s.replace(/\/+$/, '')),
+  url: webUrl.refine((s) => !/[?#]/.test(s), 'Use the address without anything after ? or #').transform((s) => s.replace(/\/+$/, '')),
   apiKey: z.string().trim().min(1).max(200),
 });
 

@@ -4,6 +4,7 @@ import { createApp } from '../src/server/app';
 import { labLinks, uptimeConnections } from '../src/server/db/schema';
 import { net } from '../src/server/lib/net';
 import { parseMetrics } from '../src/server/apps/homelab/kuma';
+import { percent } from '../src/shared/homelab';
 
 const db = openDb(':memory:');
 const app = createApp(db);
@@ -87,6 +88,11 @@ describe('links', () => {
     expect((await call('PATCH', `/homelab/links/${link.id}`, { url: 'data:text/html,x' })).status).toBe(400);
   });
 
+  test('refuse a sign-in inside the address, which agents could read', async () => {
+    expect((await addLink({ url: 'https://me:hunter2@wiki.example.com' })).status).toBe(400);
+    expect((await addLink({ url: 'https://wiki.example.com/?page=1#top' })).status).toBe(201);
+  });
+
   test('belong to one account', async () => {
     const link = (await addLink()).body;
     expect((await call('GET', '/homelab/links', undefined, { cookie: friend })).body).toEqual([]);
@@ -157,6 +163,13 @@ describe('uptime', () => {
     expect((await connect({ url: 'http://uptime.lan' })).status).toBe(200);
   });
 
+  test('refuses an address with a sign-in, query or fragment', async () => {
+    for (const url of ['https://me:hunter2@uptime.example.com', 'https://uptime.example.com?x=1', 'https://uptime.example.com/#a'])
+      expect((await connect({ url })).status).toBe(400);
+    expect(requests).toEqual([]);
+    expect(db.select().from(uptimeConnections).all()).toEqual([]);
+  });
+
   test('disconnecting forgets the key', async () => {
     await connect();
     expect((await call('DELETE', '/homelab/uptime')).status).toBe(200);
@@ -191,4 +204,8 @@ test('agents can read links and uptime, but not the key', async () => {
   expect(out).toContain('wiki.example.com');
   expect(out).toContain('Files');
   expect(out).not.toContain(KEY);
+});
+
+test('uptime percentages are exact, and never round up to 100%', () => {
+  expect([0.57, 0.995, 0.99999, 0.9999999, 1, 0].map(percent)).toEqual(['57.00%', '99.50%', '99.99%', '99.99%', '100%', '0.00%']);
 });

@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import type { LabLink, MonitorStatus, UptimeMonitor, UptimeSummary } from '../../../shared/types';
+import { percent } from '../../../shared/homelab';
 import { api, errorText } from '../../api';
 import { useApiMutation } from '../../hooks';
 import { timeAgo } from '../../lib/dates';
@@ -25,8 +26,6 @@ function useUptime() {
   const error = query.error ? errorText(query.error) : (query.data?.error ?? null);
   return { data: query.data, error, monitors: error ? [] : (query.data?.monitors ?? []) };
 }
-
-const percent = (ratio: number) => `${(Math.floor(ratio * 10_000) / 100).toFixed(ratio === 1 ? 0 : 2)}%`;
 
 const upCount = (monitors: UptimeMonitor[]) => `${monitors.filter((m) => m.status === 'up').length} of ${monitors.length} up`;
 
