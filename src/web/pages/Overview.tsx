@@ -8,7 +8,7 @@ export function Overview() {
   const me = useUser();
   const save = useSaveSettings();
   const [editing, setEditing] = useState(false);
-  const layout = overviewLayout(me.settings);
+  const layout = overviewLayout(me);
 
   const commit = (next: OverviewItem[]) =>
     save.mutate({ ...me.settings, overview: next.map(({ id, size, hidden }) => ({ id, size, hidden })) });
