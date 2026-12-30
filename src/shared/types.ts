@@ -137,6 +137,46 @@ export interface BurnSummary {
   budget: { daily: number | null; weekly: number | null; monthly: number | null } | null;
 }
 
+// ---- IT & security ------------------------------------------------------------
+
+export type SecurityStatus = 'ok' | 'attention' | 'urgent' | 'unknown';
+
+export interface SecurityItem {
+  id: string;
+  severity: 'info' | 'attention' | 'urgent';
+  title: string;
+  since: number;
+  /** What to do about it. */
+  action: string | null;
+}
+
+export interface SecurityProtection {
+  name: string;
+  state: 'running' | 'stopped' | 'unknown';
+  /** When something last checked that it was running. */
+  confirmedAt: number | null;
+}
+
+export interface SecurityJob {
+  name: string;
+  result: 'ok' | 'failed' | 'unknown';
+  lastRun: number | null;
+  nextRun: number | null;
+}
+
+export interface SecurityReport {
+  schemaVersion: 1;
+  generatedAt: number;
+  receivedAt: number;
+  /** A generic label such as "PC", never a hostname. */
+  source: string;
+  overall: SecurityStatus;
+  items: SecurityItem[];
+  protections: SecurityProtection[];
+  jobs: SecurityJob[];
+  counts: { scannerOpen: number; scannerUntriaged: number; scannerOpenWeekAgo: number | null } | null;
+}
+
 // ---- Feeds & changelogs ---------------------------------------------------------
 
 export type FeedKind = 'rss' | 'changelog';

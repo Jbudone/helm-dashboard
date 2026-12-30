@@ -23,7 +23,7 @@ function SyncState() {
 
 export function Shell() {
   const me = useUser();
-  const apps = enabledApps(me.settings);
+  const apps = enabledApps(me);
   const [palette, setPalette] = useState(false);
   const isMac = /Mac|iPhone|iPad/.test(navigator.platform);
 

@@ -101,6 +101,13 @@ const paths: Record<string, Partial<Record<Method, object>>> = {
     post: op('Store the latest CodeBurn snapshot for one machine (sent by collectors/codeburn-push.mjs)', { body: { type: 'object' }, status: 201 }),
   },
   '/codeburn/devices/{id}': { delete: op('Forget a machine and its snapshot', { params: [idParam()], returns: ok }) },
+  '/security/report': {
+    post: op('Replace the IT & security report (admin account). Send the full report each time; unknown fields are refused. Reading it needs a signed-in browser, not a token', {
+      body: ref('SecurityReport'),
+      returns: { type: 'object', properties: { receivedAt: { type: 'integer' } } },
+      status: 201,
+    }),
+  },
   '/feeds': {
     get: op('RSS feeds (kind=rss) or followed changelogs (kind=changelog), with unread counts', { params: [{ name: 'kind', in: 'query', schema: { enum: ['rss', 'changelog'] } }] }),
     post: op('Follow a feed. For changelogs, url may be a GitHub owner/repo', { body: obj({ kind: { enum: ['rss', 'changelog'] }, url: { type: 'string' } }, ['kind', 'url']), status: 201 }),
@@ -180,6 +187,43 @@ export const openapi = {
     securitySchemes: { bearer: { type: 'http', scheme: 'bearer' } },
     schemas: {
       UserRef: obj(userRef),
+      SecurityReport: {
+        ...obj(
+          {
+            schemaVersion: { const: 1 },
+            generatedAt: { type: 'integer', description: 'Unix milliseconds, as are all times here' },
+            source: { type: 'string', description: 'A generic label such as "PC", never a hostname' },
+            overall: { enum: ['ok', 'attention', 'urgent', 'unknown'] },
+            items: {
+              type: 'array',
+              items: obj(
+                { id: s, severity: { enum: ['info', 'attention', 'urgent'] }, title: s, since: { type: 'integer' }, action: { type: ['string', 'null'] } },
+                ['id', 'severity', 'title', 'since', 'action'],
+              ),
+            },
+            protections: {
+              type: 'array',
+              items: obj({ name: s, state: { enum: ['running', 'stopped', 'unknown'] }, confirmedAt: { type: ['integer', 'null'] } }, ['name', 'state', 'confirmedAt']),
+            },
+            jobs: {
+              type: 'array',
+              items: obj(
+                { name: s, result: { enum: ['ok', 'failed', 'unknown'] }, lastRun: { type: ['integer', 'null'] }, nextRun: { type: ['integer', 'null'] } },
+                ['name', 'result', 'lastRun', 'nextRun'],
+              ),
+            },
+            counts: {
+              ...obj(
+                { scannerOpen: { type: 'integer' }, scannerUntriaged: { type: 'integer' }, scannerOpenWeekAgo: { type: ['integer', 'null'] } },
+                ['scannerOpen', 'scannerUntriaged', 'scannerOpenWeekAgo'],
+              ),
+              type: ['object', 'null'],
+            },
+          },
+          ['schemaVersion', 'generatedAt', 'source', 'overall', 'items', 'protections', 'jobs', 'counts'],
+        ),
+        additionalProperties: false,
+      },
       Me: obj({ ...userRef, role: { enum: ['admin', 'user'] }, settings: { type: 'object' } }),
       Project: obj({
         id: s, name: s, color: s, archived: b, createdAt: n, owner: ref('UserRef'), role,
