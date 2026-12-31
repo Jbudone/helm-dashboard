@@ -87,6 +87,12 @@ def ms(text):
 # ---- Docker ----------------------------------------------------------------------
 
 
+class DockerError(OSError):
+    def __init__(self, status, path):
+        super().__init__(f"Docker answered {status} to {path}")
+        self.status = status
+
+
 class Docker:
     """Docker's API over its local socket. Only ever sends GET."""
 
@@ -103,7 +109,7 @@ class Docker:
             res = conn.getresponse()
             body = res.read()
             if res.status != 200:
-                raise OSError(f"Docker answered {res.status} to {path}")
+                raise DockerError(res.status, path)
             return json.loads(body)
         finally:
             conn.close()
@@ -176,8 +182,8 @@ def read_containers(docker, config, state, now, cores):
                     after[cid] = [used, now]
                     if cid in before and now > before[cid][1] and used >= before[cid][0]:
                         usage["cpu"] = round((used - before[cid][0]) / 1e9 / (now - before[cid][1]) / cores * 100, 1)
-        except OSError as e:
-            if "404" in str(e):  # removed since the list was made
+        except DockerError as e:
+            if e.status == 404:  # removed since the list was made
                 return None
             raise
         return container(item, detail, usage, config, lambda image: docker.get(f"/images/{image}/json").get("Created"))

@@ -229,6 +229,20 @@ class Report(unittest.TestCase):
         self.assertEqual(r["containers"], [])
         self.assertEqual(r["memory"]["available"], 600 * 1024)
 
+    def test_only_a_removed_container_may_be_skipped(self):
+        class Flaky(FakeDocker):
+            status = 404
+
+            def get(self, path):
+                if path.startswith("/containers/id-"):
+                    raise hr.DockerError(self.status, path)
+                return super().get(path)
+
+        docker = Flaky([listed("app404")])
+        self.assertEqual((self.collect({}, docker=docker, units={"list-units": ""})["missing"]), [])
+        docker.status = 500
+        self.assertIn("docker", self.collect({}, docker=docker)["missing"])
+
     def test_process_arguments_stay_out(self):
         self.assertNotIn("TOP-SECRET", json.dumps(self.collect({})))
 
