@@ -41,6 +41,8 @@ export function useApiMutation<TVars, TOut>(fn: (v: TVars) => Promise<TOut>, inv
 export function useSaveSettings() {
   const qc = useQueryClient();
   return useMutation({
+    // One at a time: each save sends everything, so an earlier one arriving late would undo a later one.
+    scope: { id: 'settings' },
     mutationFn: (settings: UserSettings) => api<UserSettings>('/me/settings', { method: 'PUT', body: settings }),
     onMutate: (settings) => {
       qc.setQueryData<Me | null>(['me'], (me) => (me ? { ...me, settings } : me));
