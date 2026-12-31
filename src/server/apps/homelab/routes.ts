@@ -1,5 +1,6 @@
 import { type Context, Hono } from 'hono';
 import type { Env } from '../../lib/core';
+import { connectKomodo, disconnectKomodo, komodo } from './komodo';
 import * as svc from './service';
 
 const body = (c: Context<Env>) => c.req.json().catch(() => null);
@@ -16,5 +17,11 @@ export const homelabRoutes = new Hono<Env>()
   .put('/homelab/uptime', async (c) => c.json(await svc.connectUptime(c.get('db'), c.get('actor'), await body(c))))
   .delete('/homelab/uptime', (c) => {
     svc.disconnectUptime(c.get('db'), c.get('actor'));
+    return c.json({ ok: true });
+  })
+  .get('/homelab/komodo', async (c) => c.json(await komodo(c.get('db'), c.get('actor'))))
+  .put('/homelab/komodo', async (c) => c.json(await connectKomodo(c.get('db'), c.get('actor'), await body(c))))
+  .delete('/homelab/komodo', (c) => {
+    disconnectKomodo(c.get('db'), c.get('actor'));
     return c.json({ ok: true });
   });

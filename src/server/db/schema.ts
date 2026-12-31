@@ -252,6 +252,15 @@ export const uptimeConnections = sqliteTable('uptime_connections', {
   createdAt: integer('created_at').notNull().$defaultFn(now),
 });
 
+/** A user's Komodo. Helm only sends read requests, but the key can do whatever its Komodo user may. */
+export const komodoConnections = sqliteTable('komodo_connections', {
+  userId: text('user_id').primaryKey().references(() => users.id, { onDelete: 'cascade' }),
+  url: text('url').notNull(),
+  apiKey: text('api_key').notNull(), // sealed
+  apiSecret: text('api_secret').notNull(), // sealed
+  createdAt: integer('created_at').notNull().$defaultFn(now),
+});
+
 /** A passkey registered for SSH. Only its public half is here; the private key never leaves the user's authenticator. */
 export const sshKeys = sqliteTable(
   'ssh_keys',

@@ -116,6 +116,11 @@ const paths: Record<string, Partial<Record<Method, object>>> = {
       returns: { type: 'object', description: 'url, checkedAt, error, and monitors: name, status (up, down, pending, maintenance), responseMs, uptimeDay, uptimeMonth, certDays' },
     }),
   },
+  '/homelab/komodo': {
+    get: op('State of your Komodo servers, stacks and deployments, and its open alerts. Connecting it needs a signed-in browser', {
+      returns: { type: 'object', description: 'url, checkedAt, error, items: kind (server, stack, deployment), name, state, health (ok, bad, warn, off), updateAvailable; and alerts: level (warning, critical), title, name, since' },
+    }),
+  },
   '/security/report': {
     post: op('Replace the IT & security report (admin account). Send the full report each time; unknown fields are refused. Reading it needs a signed-in browser, not a token', {
       body: ref('SecurityReport'),

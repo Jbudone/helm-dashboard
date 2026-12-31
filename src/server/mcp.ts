@@ -9,6 +9,7 @@ import * as notes from './apps/notes/service';
 import * as burn from './apps/codeburn/service';
 import * as feedsSvc from './apps/feeds/service';
 import * as costs from './apps/costs/service';
+import { komodo } from './apps/homelab/komodo';
 import * as homelab from './apps/homelab/service';
 
 interface Tool {
@@ -193,10 +194,13 @@ export const tools: Tool[] = [
   },
   {
     name: 'get_homelab',
-    description: "The token owner's homelab: each Uptime Kuma monitor (status, response time, uptime as a 0-1 ratio, days left on its certificate), down ones first, and their saved links to services.",
+    description: "The token owner's homelab: each Uptime Kuma monitor (status, response time, uptime as a 0-1 ratio, days left on its certificate), down ones first; the state of each Komodo server, stack and deployment, with its open alerts; and their saved links to services.",
     write: false,
     inputSchema: { type: 'object', properties: {} },
-    run: async (db, a) => ({ uptime: await homelab.uptime(db, a), links: homelab.listLinks(db, a) }),
+    run: async (db, a) => {
+      const [uptime, komodoNow] = await Promise.all([homelab.uptime(db, a), komodo(db, a)]);
+      return { uptime, komodo: komodoNow, links: homelab.listLinks(db, a) };
+    },
   },
   {
     name: 'list_feed_items',
