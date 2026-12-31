@@ -32,7 +32,7 @@ const resources = z.array(
 );
 const openAlerts = z.object({
   alerts: z.array(
-    z.object({ ts: z.number(), resolved: z.boolean(), level: z.string(), data: z.object({ type: z.string(), data: z.object({ name: z.string().optional() }) }) }),
+    z.object({ ts: z.number(), resolved: z.boolean(), level: z.string(), data: z.object({ type: z.string(), data: z.object({ name: z.string().nullish() }).nullish() }) }),
   ),
 });
 
@@ -66,7 +66,7 @@ const toAlerts = ({ alerts }: z.infer<typeof openAlerts>): KomodoAlert[] =>
     .map((a): KomodoAlert => ({
       level: a.level === 'CRITICAL' ? 'critical' : 'warning',
       title: sentence(a.data.type),
-      name: a.data.data.name ?? null,
+      name: a.data.data?.name ?? null,
       since: a.ts,
     }))
     .sort((a, b) => (a.level === b.level ? b.since - a.since : a.level === 'critical' ? -1 : 1));

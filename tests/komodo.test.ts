@@ -104,6 +104,17 @@ test('shows open warnings and critical alerts, critical first', async () => {
   ]);
 });
 
+test('an alert without details is still shown, and does not hide the rest', async () => {
+  const alerts = [{ ts: 5, resolved: false, level: 'WARNING', data: { type: 'Custom' } }, { ts: 4, resolved: false, level: 'WARNING', data: { type: 'BuildFailed', data: { name: null } } }];
+  komodo = (type) => Response.json(type === 'ListAlerts' ? { alerts } : DATA[type]);
+  const { body } = await connect();
+  expect(body.items).toHaveLength(8);
+  expect(body.alerts).toEqual([
+    { level: 'warning', title: 'Custom', name: null, since: 5 },
+    { level: 'warning', title: 'Build failed', name: null, since: 4 },
+  ]);
+});
+
 test('only ever sends read requests, for full lists', async () => {
   await connect();
   expect(requests.map((r) => r.body.type).sort()).toEqual(['ListAlerts', 'ListDeployments', 'ListServers', 'ListStacks']);
