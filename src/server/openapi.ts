@@ -103,6 +103,11 @@ const paths: Record<string, Partial<Record<Method, object>>> = {
     post: op('Store the latest CodeBurn snapshot for one machine (sent by collectors/codeburn-push.mjs)', { body: { type: 'object' }, status: 201 }),
   },
   '/codeburn/devices/{id}': { delete: op('Forget a machine and its snapshot', { params: [idParam()], returns: ok }) },
+  '/homelab/report': {
+    get: op("The homelab server's own report (admins only): health, services, versions and deploy times. Check `stale` first", {
+      returns: { type: 'object', description: 'configured, error, stale, problems (level bad or warn, text, on), and report: cpu, memory, disks, gpus, processes, containers, outside, links, failedUnits, backup, history, missing' },
+    }),
+  },
   '/homelab/links': {
     get: op('Your links to homelab services', { returns: list('LabLink') }),
     post: op('Add a link', { body: ref('LabLinkInput'), returns: ref('LabLink'), status: 201 }),

@@ -2018,3 +2018,80 @@ summary {
 .term-box .xterm {
   height: 100%;
 }
+
+/* ---- homelab ------------------------------------------------------------- */
+
+.lab-problem {
+  display: grid;
+  grid-template-columns: 16px minmax(0, 1fr);
+  gap: 8px;
+  overflow-wrap: anywhere;
+}
+/* An old report keeps its figures for reference, but nothing in it may look current. */
+.lab-stale {
+  filter: grayscale(1);
+  opacity: 0.55;
+}
+.lab-trend {
+  height: 56px;
+  border-bottom: 1px solid var(--line);
+  touch-action: pan-y;
+}
+.lab-trend svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+.lab-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1.6fr) minmax(0, 0.8fr) minmax(0, 0.8fr) minmax(0, 1.4fr);
+  align-items: center;
+  gap: 6px 16px;
+  padding: 10px 0;
+  border-top: 1px solid var(--line-soft);
+}
+.lab-row:first-child {
+  border-top: 0;
+}
+.lab-name {
+  display: grid;
+  grid-template-columns: 16px minmax(0, 1fr);
+  gap: 8px;
+}
+.lab-version {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  min-width: 0;
+}
+.lab-links {
+  justify-content: flex-end;
+}
+.lab-more {
+  grid-column: 1 / -1;
+  padding-left: 24px;
+}
+.lab-fold {
+  cursor: pointer;
+  padding: 10px 0;
+}
+.lab-stats {
+  grid-template-columns: repeat(auto-fit, minmax(min(140px, 100%), 1fr));
+}
+@media (max-width: 760px) {
+  .lab-row {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+  .lab-name,
+  .lab-links {
+    grid-column: 1 / -1;
+  }
+  .lab-version,
+  .lab-links {
+    padding-left: 24px;
+  }
+  .lab-links {
+    justify-content: flex-start;
+  }
+}

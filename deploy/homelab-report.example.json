@@ -1,0 +1,10 @@
+{
+  "caddy": [
+    { "files": "/srv/stacks/*/Caddyfile", "label": "Private" },
+    { "files": "/srv/stacks/*/Caddyfile.public", "label": "Public" }
+  ],
+  "outside": { "syncthing": "127.0.0.1:8384" },
+  "links": { "wiki": { "ProdDeck": "https://proddeck.example.com/p/wiki" } },
+  "parked": ["game-server"],
+  "backupUnit": "restic-backup.service"
+}

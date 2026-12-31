@@ -199,6 +199,8 @@ export interface UptimeMonitor {
   uptimeDay: number | null;
   uptimeMonth: number | null;
   certDays: number | null;
+  /** The host it checks, only when the homelab report already lists that host. */
+  site: string | null;
 }
 
 export interface UptimeSummary {
@@ -237,6 +239,88 @@ export interface KomodoSummary {
   items: KomodoItem[];
   alerts: KomodoAlert[];
   checkedAt: number | null;
+  error: string | null;
+}
+
+/** Where a service runs from and how it is doing. All times are in ms, sizes in bytes, percentages 0 to 100. */
+export interface LabContainer {
+  name: string;
+  /** Its compose project and service, when it has them. */
+  stack: string | null;
+  service: string | null;
+  state: string;
+  health: 'healthy' | 'unhealthy' | 'starting' | null;
+  exitCode: number | null;
+  restarts: number;
+  startedAt: number | null;
+  /** When the container was created, which is what a deploy does. */
+  deployedAt: number;
+  commit: string | null;
+  commitUrl: string | null;
+  version: string | null;
+  /** Only when it records neither a commit nor a version. */
+  builtAt: number | null;
+  /** Share of the whole machine. */
+  cpu: number | null;
+  memory: number | null;
+  /** Stopped, and listed as fine to be stopped. */
+  parked: boolean;
+  /** A one-off that ended well. */
+  finished: boolean;
+}
+
+export interface LabProcess {
+  name: string;
+  user: string;
+  count: number;
+  cpu: number | null;
+  memory: number;
+}
+
+export interface LabPoint {
+  t: number;
+  cpu: number | null;
+  memory: number | null;
+  /** Percent used, in the order of `history.mounts`. */
+  disks: (number | null)[];
+}
+
+/** What deploy/homelab-report.py writes every minute. */
+export interface LabReport {
+  schemaVersion: 1;
+  generatedAt: number;
+  bootAt: number;
+  cpu: { cores: number; percent: number | null; avg30: number | null; load: number[]; tempC: number | null };
+  memory: { total: number; available: number; swapTotal: number; swapFree: number };
+  disks: { mount: string; total: number; used: number; free: number }[];
+  dockerReclaimable: number | null;
+  gpus: { index: number; name: string; percent: number | null; memUsed: number; memTotal: number; tempC: number | null }[];
+  processes: { cpu: LabProcess[]; memory: LabProcess[] };
+  containers: LabContainer[];
+  /** Services that don't run in Docker. */
+  outside: { name: string; up: boolean; parked: boolean }[];
+  /** `service` is the name of a container or of a service outside Docker. */
+  links: { service: string; label: string; url: string }[];
+  failedUnits: string[];
+  backup: { lastSuccess: number | null; watchedSince: number } | null;
+  history: { mounts: string[]; day: LabPoint[]; month: LabPoint[] };
+  /** Sources the reporter could not read. */
+  missing: ('docker' | 'systemd' | 'gpu' | 'caddy')[];
+}
+
+export interface LabProblem {
+  level: 'bad' | 'warn';
+  text: string;
+  /** The container or outside service it is about. */
+  on: string | null;
+}
+
+export interface LabReportAnswer {
+  configured: boolean;
+  report: LabReport | null;
+  /** Too old to say how things are now. */
+  stale: boolean;
+  problems: LabProblem[];
   error: string | null;
 }
 

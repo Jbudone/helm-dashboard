@@ -10,6 +10,7 @@ import * as burn from './apps/codeburn/service';
 import * as feedsSvc from './apps/feeds/service';
 import * as costs from './apps/costs/service';
 import { komodo } from './apps/homelab/komodo';
+import { labReport } from './apps/homelab/report';
 import * as homelab from './apps/homelab/service';
 
 interface Tool {
@@ -194,12 +195,12 @@ export const tools: Tool[] = [
   },
   {
     name: 'get_homelab',
-    description: "The token owner's homelab: each Uptime Kuma monitor (status, response time, uptime as a 0-1 ratio, days left on its certificate), down ones first; the state of each Komodo server, stack and deployment, with its open alerts; and their saved links to services.",
+    description: "The token owner's homelab. For admins, `server` is the server's own report: current problems, CPU, memory, disks, GPUs, busiest processes, and every container and service with its version or commit, deploy time and web addresses; check `stale` before trusting it. Also each Uptime Kuma monitor (status, response time, uptime as a 0-1 ratio, days left on its certificate), down ones first; the state of each Komodo server, stack and deployment, with its open alerts; and their saved links to services.",
     write: false,
     inputSchema: { type: 'object', properties: {} },
     run: async (db, a) => {
-      const [uptime, komodoNow] = await Promise.all([homelab.uptime(db, a), komodo(db, a)]);
-      return { uptime, komodo: komodoNow, links: homelab.listLinks(db, a) };
+      const [server, uptime, komodoNow] = await Promise.all([a.user.role === 'admin' ? labReport(a) : null, homelab.uptime(db, a), komodo(db, a)]);
+      return { server, uptime, komodo: komodoNow, links: homelab.listLinks(db, a) };
     },
   },
   {

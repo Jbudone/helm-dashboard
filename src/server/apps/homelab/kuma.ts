@@ -1,5 +1,5 @@
 // Reads Uptime Kuma's /metrics page (Prometheus text), the one read-only view of every monitor
-// that takes an API key. Addresses it checks are in there too; they are not copied out.
+// that takes an API key. The host each one checks is kept in `site`; service.ts decides who may see it.
 import type { MonitorStatus, UptimeMonitor } from '../../../shared/types';
 import { HttpError } from '../../lib/core';
 import { fetchText } from '../../lib/net';
@@ -9,6 +9,12 @@ const ORDER: Record<MonitorStatus, number> = { down: 0, pending: 1, maintenance:
 
 const LINE = /^(monitor_status|monitor_response_time|monitor_uptime_ratio|monitor_cert_days_remaining)\{(.*)\} (\S+)/;
 const LABEL = /(\w+)="((?:[^"\\]|\\.)*)"/g;
+/** The host a monitor checks. Kuma fills unused labels with "null" or a bare "https://". */
+function siteOf(labels: Record<string, string>): string | null {
+  const url = labels.monitor_url ?? '';
+  const host = URL.canParse(url) ? new URL(url).hostname : labels.monitor_hostname;
+  return host && host !== 'null' ? host.toLowerCase() : null;
+}
 const unescape = (s: string) => s.replace(/\\(.)/g, (_, c) => (c === 'n' ? '\n' : c));
 
 /** The monitors on a metrics page, down first, or null if it isn't one from Uptime Kuma. */
@@ -23,7 +29,7 @@ export function parseMetrics(text: string): UptimeMonitor[] | null {
     // Version 1 has no monitor_id, so fall back on what tells its monitors apart.
     const key = labels.monitor_id ?? '';
     const id = JSON.stringify([key, labels.monitor_name, labels.monitor_type, labels.monitor_url, labels.monitor_hostname, labels.monitor_port]);
-    const monitor = found.get(id) ?? { name: labels.monitor_name ?? 'Unnamed', responseMs: null, uptimeDay: null, uptimeMonth: null, certDays: null };
+    const monitor = found.get(id) ?? { name: labels.monitor_name ?? 'Unnamed', responseMs: null, uptimeDay: null, uptimeMonth: null, certDays: null, site: siteOf(labels) };
     found.set(id, monitor);
     const value = Number(m[3]);
     if (!Number.isFinite(value)) continue;

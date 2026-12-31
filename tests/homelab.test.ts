@@ -182,8 +182,8 @@ describe('reading metrics', () => {
   test('collects each monitor and leaves out groups', () => {
     const monitors = parseMetrics(METRICS)!;
     expect(monitors.map((m) => m.name)).toEqual(['Files', 'Media', 'Wiki']);
-    expect(monitors[2]).toEqual({ name: 'Wiki', status: 'up', responseMs: 42, uptimeDay: 0.995, uptimeMonth: 0.98, certDays: 12 });
-    expect(monitors[0]).toEqual({ name: 'Files', status: 'down', responseMs: null, uptimeDay: null, uptimeMonth: null, certDays: null });
+    expect(monitors[2]).toEqual({ name: 'Wiki', status: 'up', responseMs: 42, uptimeDay: 0.995, uptimeMonth: 0.98, certDays: 12, site: 'hidden.example.com' });
+    expect(monitors[0]).toEqual({ name: 'Files', status: 'down', responseMs: null, uptimeDay: null, uptimeMonth: null, certDays: null, site: 'hidden.example.com' });
   });
 
   test('copes with quotes, braces and commas in names', () => {

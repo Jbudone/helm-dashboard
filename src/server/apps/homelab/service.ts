@@ -6,6 +6,7 @@ import { labLinks, uptimeConnections } from '../../db/schema';
 import { type Actor, HttpError, assertSession, assertWrite, newId, parse } from '../../lib/core';
 import { seal, unseal } from '../../lib/secrets';
 import { fetchMonitors } from './kuma';
+import { reportSites } from './report';
 
 const webUrl = z
   .string()
@@ -68,6 +69,12 @@ const connectionInput = z.object({
 export const FRESH_FOR = 30_000;
 const latest = new Map<string, UptimeSummary>(); // by user id
 
+/** Hides the host a monitor checks, unless this is an admin and the homelab report already shows it. */
+async function visible(actor: Actor, summary: UptimeSummary): Promise<UptimeSummary> {
+  const known = await reportSites(actor);
+  return { ...summary, monitors: summary.monitors.map((m) => ({ ...m, site: m.site && known.has(m.site) ? m.site : null })) };
+}
+
 async function check(actor: Actor, url: string, apiKey: string): Promise<UptimeSummary> {
   const monitors = await fetchMonitors(url, apiKey, actor.user.role === 'admin');
   return { url, monitors, checkedAt: Date.now(), error: null };
@@ -84,7 +91,7 @@ export async function connectUptime(db: DB, actor: Actor, input: unknown): Promi
     .onConflictDoUpdate({ target: uptimeConnections.userId, set: row })
     .run();
   latest.set(actor.user.id, summary);
-  return summary;
+  return visible(actor, summary);
 }
 
 export function disconnectUptime(db: DB, actor: Actor) {
@@ -97,7 +104,7 @@ export async function uptime(db: DB, actor: Actor): Promise<UptimeSummary> {
   const row = db.select().from(uptimeConnections).where(eq(uptimeConnections.userId, actor.user.id)).get();
   if (!row) return { url: null, monitors: [], checkedAt: null, error: null };
   const cached = latest.get(actor.user.id);
-  if (cached?.url === row.url && Date.now() - cached.checkedAt! < FRESH_FOR) return cached;
+  if (cached?.url === row.url && Date.now() - cached.checkedAt! < FRESH_FOR) return visible(actor, cached);
   let summary: UptimeSummary;
   try {
     summary = await check(actor, row.url, unseal(row.apiKey));
@@ -106,5 +113,5 @@ export async function uptime(db: DB, actor: Actor): Promise<UptimeSummary> {
     summary = { url: row.url, monitors: [], checkedAt: Date.now(), error };
   }
   latest.set(actor.user.id, summary);
-  return summary;
+  return visible(actor, summary);
 }
