@@ -57,12 +57,15 @@ export function removeLink(db: DB, actor: Actor, id: string) {
 
 // ---- uptime ------------------------------------------------------------------
 
+/** The address of a server Helm connects to, without a trailing slash. */
+export const serverUrl = webUrl.refine((s) => !/[?#]/.test(s), 'Use the address without anything after ? or #').transform((s) => s.replace(/\/+$/, ''));
+
 const connectionInput = z.object({
-  url: webUrl.refine((s) => !/[?#]/.test(s), 'Use the address without anything after ? or #').transform((s) => s.replace(/\/+$/, '')),
+  url: serverUrl,
   apiKey: z.string().trim().min(1).max(200),
 });
 
-const FRESH_FOR = 30_000;
+export const FRESH_FOR = 30_000;
 const latest = new Map<string, UptimeSummary>(); // by user id
 
 async function check(actor: Actor, url: string, apiKey: string): Promise<UptimeSummary> {

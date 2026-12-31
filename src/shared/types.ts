@@ -210,6 +210,36 @@ export interface UptimeSummary {
   error: string | null;
 }
 
+/** bad needs attention; warn is changing or unclear; off is stopped on purpose, or disabled. */
+export type KomodoHealth = 'ok' | 'bad' | 'warn' | 'off';
+
+export interface KomodoItem {
+  kind: 'server' | 'stack' | 'deployment';
+  name: string;
+  /** Komodo's own word for it, such as "running" or "not deployed". */
+  state: string;
+  health: KomodoHealth;
+  updateAvailable: boolean;
+}
+
+export interface KomodoAlert {
+  level: 'warning' | 'critical';
+  title: string;
+  /** What it is about, when Komodo says. */
+  name: string | null;
+  since: number;
+}
+
+export interface KomodoSummary {
+  /** Where Komodo is, or null when not connected. */
+  url: string | null;
+  /** Servers, stacks, then deployments, each with trouble first. Empty when the last check failed. */
+  items: KomodoItem[];
+  alerts: KomodoAlert[];
+  checkedAt: number | null;
+  error: string | null;
+}
+
 // ---- Feeds & changelogs ---------------------------------------------------------
 
 export type FeedKind = 'rss' | 'changelog';

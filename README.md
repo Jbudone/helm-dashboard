@@ -68,7 +68,7 @@ After changing `src/server/db/schema.ts`, run `bun run db:generate` and commit t
 | Secrets vault: secret names and age from Infisical, never values | built |
 | API costs: Anthropic, OpenAI, OpenRouter and manual entries | built |
 | Feeds: RSS/Atom reader · Changelogs: GitHub releases and release feeds | built |
-| Homelab: service status from Uptime Kuma, and links to what you run | built |
+| Homelab: service status from Uptime Kuma, stacks and alerts from Komodo, and links to what you run | built |
 | IT & security: what needs attention on your PC, and whether its protections run. Admins only | built; needs a script on the PC |
 | Terminal: SSH in the browser, signed in with a passkey | built |
 
@@ -103,6 +103,14 @@ HELM_URL=https://helm.example.com HELM_TOKEN=helm_pat_… node scripts/seed-chec
 - Uptime percentages need Uptime Kuma 2. With version 1 you see status, response time and certificates.
 - The key is encrypted like other stored credentials and never shown again.
 - Links are private to each account. Pinned ones also appear on the Overview.
+
+**Homelab → Connect Komodo** takes its address, an API key and its secret. Helm only sends read requests, but the key can do whatever its Komodo user may, so give it a user that can only look:
+
+1. In Komodo, create a **service user** and add it to a user group.
+2. Give the group **Read** on all servers, stacks and deployments. Read alone does not include logs or terminals.
+3. Create an API key for that service user and paste both halves into Helm.
+
+Helm shows names, states, available updates and open alerts. Addresses, paths and error text from Komodo are left out.
 
 ## IT & security
 
