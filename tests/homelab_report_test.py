@@ -205,7 +205,7 @@ class Report(unittest.TestCase):
             if units is None:
                 raise OSError("no systemd")
             return units[args[0]]
-        return hr.collect(config or {}, state, now, docker=docker or FakeDocker([listed("app")]), systemctl=systemctl, proc=self.proc, sensors=self.proc / "none")
+        return hr.collect(config or {}, state, now, docker=docker or FakeDocker([listed("app")]), systemctl=systemctl, gpus=lambda: [], proc=self.proc, sensors=self.proc / "none")
 
     def test_first_run_has_no_cpu_figures_and_the_second_does(self):
         state, docker = {}, FakeDocker([listed("app")])

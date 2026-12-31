@@ -384,6 +384,8 @@ def read_disks(proc):
 
 
 def read_gpus():
+    if not shutil.which("nvidia-smi"):
+        return []
     fields = "index,name,utilization.gpu,memory.used,memory.total,temperature.gpu"
     out = subprocess.run(["nvidia-smi", f"--query-gpu={fields}", "--format=csv,noheader,nounits"], capture_output=True, text=True, timeout=20, check=True).stdout
     number = lambda s: float(s) if re.fullmatch(r"[\d.]+", s) else None
@@ -476,7 +478,7 @@ def history(state, mounts):
 # ---- the report ------------------------------------------------------------------
 
 
-def collect(config, state, now, docker=None, systemctl=run_systemctl, proc=pathlib.Path("/proc"), sensors=pathlib.Path("/sys/class/hwmon")):
+def collect(config, state, now, docker=None, systemctl=run_systemctl, gpus=read_gpus, proc=pathlib.Path("/proc"), sensors=pathlib.Path("/sys/class/hwmon")):
     docker, missing = docker or Docker(), []
 
     def attempt(source, read, otherwise):
@@ -516,7 +518,7 @@ def collect(config, state, now, docker=None, systemctl=run_systemctl, proc=pathl
         "memory": memory,
         "disks": disks,
         "dockerReclaimable": None if "docker" in missing else reclaimable(docker, state, now),
-        "gpus": attempt("gpu", read_gpus, []) if shutil.which("nvidia-smi") else [],
+        "gpus": attempt("gpu", gpus, []),
         "processes": read_processes(proc, state, now, cpu["cores"]),
         "containers": [{k: v for k, v in c.items() if not k.startswith("_")} for c in containers],
         "outside": outside,
