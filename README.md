@@ -68,7 +68,7 @@ After changing `src/server/db/schema.ts`, run `bun run db:generate` and commit t
 | Secrets vault: secret names and age from Infisical, never values | built |
 | API costs: Anthropic, OpenAI, OpenRouter and manual entries | built |
 | Feeds: RSS/Atom reader · Changelogs: GitHub releases and release feeds | built |
-| Homelab: service status from Uptime Kuma, stacks and alerts from Komodo, and links to what you run | built |
+| Homelab: every service with its version, deploy time and links, and the server's health. Uptime Kuma and Komodo can add to it | built; needs a script on the server |
 | IT & security: what needs attention on your PC, and whether its protections run. Admins only | built; needs a script on the PC |
 | Terminal: SSH in the browser, signed in with a passkey | built |
 
@@ -97,14 +97,54 @@ HELM_URL=https://helm.example.com HELM_TOKEN=helm_pat_… node scripts/seed-chec
 
 ## Homelab
 
-**Homelab → Connect Uptime Kuma** takes its address and an API key (Uptime Kuma: **Settings → API Keys**). Helm reads `/metrics` with it, at most every 30 seconds while someone is looking.
+One row per service (state, version or commit, deploy time, links), and the server's health: disks and when they will be full, memory, CPU, GPUs, busiest containers and processes, failed system services and the last backup. View-only, for admins.
+
+`deploy/homelab-report.py` gathers this on the server Helm runs on and writes it to a file every minute. Helm reads the file through a read-only mount, so there is no key and no open port.
+
+1. Install it. Run the same two lines again to update it:
+
+   ```sh
+   curl -fsSLo ~/homelab-report.py https://raw.githubusercontent.com/Jbudone/helm-dashboard/main/deploy/homelab-report.py
+   sudo python3 ~/homelab-report.py install
+   ```
+
+2. Describe your server in `/etc/helm-homelab.json` (example: `deploy/homelab-report.example.json`). Every setting is optional:
+
+   | Setting | What it does |
+   | --- | --- |
+   | `caddy` | Caddyfiles to read web addresses from, each with a label for the links. Understands `@name host …` matchers and plain site blocks. A file's folder name should match its compose project |
+   | `outside` | Services outside Docker and the local address each listens on. Only needed when Caddy doesn't point straight at them |
+   | `links` | Extra links by service or compose project, such as a ProdDeck project |
+   | `parked` | Compose projects that may be stopped without counting as a problem |
+   | `backupUnit` | The systemd service that makes your backups. Flagged when its last success is over 26 hours old |
+
+3. Give Helm the file in its compose file, then redeploy it:
+
+   ```yaml
+       environment:
+         HELM_HOMELAB_REPORT: /homelab/report.json
+       volumes:
+         - /var/lib/helm-homelab:/homelab:ro
+   ```
+
+- `python3 ~/homelab-report.py check` prints a report; `uninstall` removes it. Problems are in `journalctl -u helm-homelab`.
+- The script runs as its own user with read access to Docker, which is as powerful as root. It only sends Docker read requests, has no network access and can write only to its own folder.
+- Process arguments, container environment variables and IP addresses are left out. Helm refuses a report with fields it doesn't know.
+- A commit shows when the image carries the `org.opencontainers.image.revision` label, as images built by `docker/metadata-action` do.
+- After 5 minutes without a new report, everything turns grey.
+- Admins' API tokens and MCP can read the report. Links under **Other links** are private to each account; pinned ones also appear on the Overview.
+
+### Uptime Kuma and Komodo
+
+Both are optional, under **Homelab → Connections**. Their findings appear on the matching service.
+
+**Uptime Kuma** takes its address and an API key (Uptime Kuma: **Settings → API Keys**). Helm reads `/metrics` with it, at most every 30 seconds while someone is looking.
 
 - The Helm server connects, not your browser, so it must be able to reach Uptime Kuma. A login page in front of `/metrics` blocks it.
 - Uptime percentages need Uptime Kuma 2. With version 1 you see status, response time and certificates.
 - The key is encrypted like other stored credentials and never shown again.
-- Links are private to each account. Pinned ones also appear on the Overview.
 
-**Homelab → Connect Komodo** takes its address, an API key and its secret. Helm only sends read requests, but the key can do whatever its Komodo user may, so give it a user that can only look:
+**Komodo** takes its address, an API key and its secret. Helm only sends read requests, but the key can do whatever its Komodo user may, so give it a user that can only look:
 
 1. In Komodo, create a **service user** and add it to a user group.
 2. Give the group **Read** on all servers, stacks and deployments. Read alone does not include logs or terminals.
