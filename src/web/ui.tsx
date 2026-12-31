@@ -24,6 +24,7 @@ const PATHS: Record<string, ReactNode> = {
   more: <><circle cx="5" cy="12" r="1" /><circle cx="12" cy="12" r="1" /><circle cx="19" cy="12" r="1" /></>,
   x: <path d="M6 6l12 12M18 6L6 18" />,
   up: <path d="M12 19V5M6 11l6-6 6 6" />,
+  dots: <path d="M5 12h.01M12 12h.01M19 12h.01" strokeWidth="3" />,
   down: <path d="M12 5v14M6 13l6 6 6-6" />,
   eye: <><path d="M2 12s3.600-7 10-7 10 7 10 7-3.600 7-10 7S2 12 2 12z" /><circle cx="12" cy="12" r="3" /></>,
   eyeOff: <><path d="M3 3l18 18" /><path d="M10.600 5.100A10.500 10.500 0 0 1 12 5c6.400 0 10 7 10 7a17 17 0 0 1-3.200 4.200M6.600 6.600C3.900 8.400 2 12 2 12s3.600 7 10 7c1.600 0 3-.4 4.300-1" /></>,

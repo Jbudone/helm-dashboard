@@ -1,7 +1,10 @@
+import { type DragEvent, useState } from 'react';
 import type { LabContainer, UptimeMonitor } from '../../../shared/types';
-import { type LabService, percent } from '../../../shared/homelab';
+import { type LabService, percent, splitServices } from '../../../shared/homelab';
+import { errorText } from '../../api';
+import { useSaveSettings, useUser } from '../../hooks';
 import { timeAgo } from '../../lib/dates';
-import { Panel } from '../../ui';
+import { Icon, Panel } from '../../ui';
 import type { Lab } from './data';
 import { bytes } from './HealthPanel';
 
@@ -31,10 +34,13 @@ function Version({ c }: { c: LabContainer }) {
 const uptimeText = (m: UptimeMonitor) => (m.status === 'maintenance' ? 'In maintenance' : m.uptimeMonth !== null ? `${percent(m.uptimeMonth)} up in 30 d` : null);
 const usage = (list: LabContainer[]) => {
   const running = list.filter((c) => c.memory !== null);
-  return running.length ? bytes(running.reduce((n, c) => n + c.memory!, 0)) : null;
+  if (!running.length) return null;
+  const cpu = running.reduce((n, c) => n + (c.cpu ?? 0), 0);
+  return `${bytes(running.reduce((n, c) => n + c.memory!, 0))}${cpu >= 0.1 ? ` · ${cpu.toFixed(1)}% CPU` : ''}`;
 };
 
-function Row({ s, stale }: { s: LabService; stale: boolean }) {
+function Row({ s, stale, aside, onMove, onDrag }: { s: LabService; stale: boolean; aside: boolean; onMove: () => void; onDrag: (on: boolean) => void }) {
+  const where = aside ? `Move ${s.name} back to the main list` : `Move ${s.name} under the dots`;
   // Without a current report, only what Uptime Kuma still sees can be trusted.
   const live = s.monitors.some((m) => m.status === 'down');
   const status = !stale ? s.status : live ? 'bad' : 'unknown';
@@ -46,27 +52,41 @@ function Row({ s, stale }: { s: LabService; stale: boolean }) {
     !s.main && 'Outside Docker',
   ].filter(Boolean);
   return (
-    <div className="lab-row">
+    <div
+      className="lab-row"
+      draggable
+      onDragStart={(e) => {
+        e.dataTransfer.setData('text/plain', s.name); // Firefox only starts a drag that carries something
+        e.dataTransfer.effectAllowed = 'move';
+        onDrag(true);
+      }}
+      onDragEnd={() => onDrag(false)}
+    >
       <div className="lab-name">
         <Mark status={status} />
         <div style={{ minWidth: 0 }}>
           <span style={{ overflowWrap: 'anywhere' }}>{s.name}</span>
-          <span className="small dim" style={{ display: 'block' }}>{facts.join(' · ')}</span>
           {!stale && s.problems.map((p, i) => <span key={i} className="small" style={{ display: 'block', overflowWrap: 'anywhere' }}>{p.text}</span>)}
         </div>
       </div>
-      <div className="lab-version">
+      <div className="lab-meta small dim">
+        <span className="lab-version">
         {s.main && <Version c={s.main} />}
         {s.updateAvailable && <span className="badge">Update available</span>}
+        </span>
+        <span title={s.main ? new Date(s.main.deployedAt).toLocaleString() : undefined}>{s.main && `Deployed ${timeAgo(s.main.deployedAt)}`}</span>
+        <span>{facts.join(' · ')}</span>
       </div>
-      <span className="small dim lab-when" title={s.main ? new Date(s.main.deployedAt).toLocaleString() : undefined}>{s.main && `Deployed ${timeAgo(s.main.deployedAt)}`}</span>
       <div className="chips lab-links">
         {s.links.map((l) => (
-          <a key={l.url} className="chip" href={l.url} target="_blank" rel="noreferrer" title={l.url} aria-label={`${s.name}: ${l.label}`}>
+          <a key={l.url} className="chip" draggable={false} href={l.url} target="_blank" rel="noreferrer" title={l.url} aria-label={`${s.name}: ${l.label}`}>
             {l.label}
           </a>
         ))}
       </div>
+      <button type="button" className="ibtn bare lab-move" aria-label={where} title={where} onClick={onMove}>
+        <Icon name={aside ? 'up' : 'down'} size={16} />
+      </button>
       {s.supporting.length > 0 && (
         <details className="lab-more">
           <summary className="small dim lab-fold">{s.supporting.length} supporting {s.supporting.length === 1 ? 'container' : 'containers'}</summary>
@@ -85,6 +105,68 @@ function Row({ s, stale }: { s: LabService; stale: boolean }) {
   );
 }
 
+/**
+ * Every service in two lists: the ones that matter most, and the rest behind an ellipsis.
+ * Dragging a row moves it across; its arrow button does the same for touch and keyboard.
+ */
+export function ServiceList({ lab }: { lab: Lab }) {
+  const { settings } = useUser();
+  const save = useSaveSettings();
+  const [dragged, setDragged] = useState<string | null>(null);
+  const [over, setOver] = useState<'main' | 'quiet' | null>(null);
+  if (lab.services.length === 0) return null;
+
+  const { quiet: aside, open } = settings.lab;
+  const lists = splitServices(lab.services, aside);
+  const store = (change: Partial<typeof settings.lab>) => save.mutate({ ...settings, lab: { ...settings.lab, ...change } });
+  const put = (key: string, list: 'main' | 'quiet') => {
+    if (aside.includes(key) !== (list === 'quiet')) store({ quiet: list === 'quiet' ? [...aside, key] : aside.filter((k) => k !== key) });
+  };
+  const endDrag = () => {
+    setDragged(null);
+    setOver(null);
+  };
+  const target = (list: 'main' | 'quiet') => ({
+    className: `lab-drop ${over === list && aside.includes(dragged!) !== (list === 'quiet') ? 'over' : ''}`,
+    onDragOver: (e: DragEvent) => {
+      if (dragged === null) return;
+      e.preventDefault();
+      setOver(list);
+    },
+    onDragLeave: (e: DragEvent) => {
+      if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setOver(null);
+    },
+    onDrop: (e: DragEvent) => {
+      if (dragged === null) return;
+      e.preventDefault();
+      put(dragged, list);
+      endDrag(); // the moved row is a new element, so its own dragend may never come
+    },
+  });
+  const rows = (list: 'main' | 'quiet') =>
+    lists[list].map((s) => (
+      <Row key={s.key} s={s} stale={lab.stale} aside={list === 'quiet'} onMove={() => put(s.key, list === 'quiet' ? 'main' : 'quiet')} onDrag={(on) => (on ? setDragged(s.key) : endDrag())} />
+    ));
+  const worst = lab.stale ? undefined : lists.quiet.find((s) => s.status === 'bad' || s.status === 'warn')?.status;
+  return (
+    <div className="lab-lists">
+      <div {...target('main')} role="group" aria-label="Services">
+        {rows('main')}
+        {lists.main.length === 0 && <p className="small dim lab-none">Drag a service here to keep it in view.</p>}
+      </div>
+      <div {...target('quiet')} role="group" aria-label="Other services">
+        <button type="button" className="lab-dots small dim" aria-expanded={open} onClick={() => store({ open: !open })}>
+          <Icon name="dots" />
+          {lists.quiet.length === 0 ? 'Drag services you care less about here' : open ? 'Show less' : `${lists.quiet.length} more`}
+          {worst && !open && <Mark status={worst} />}
+        </button>
+        {open && rows('quiet')}
+      </div>
+      {save.error && <p className="error">{errorText(save.error)}</p>}
+    </div>
+  );
+}
+
 const MONITOR = { up: 'ok', down: 'bad', pending: 'warn', maintenance: 'off' } as const;
 
 export function ServicesPanel({ lab }: { lab: Lab }) {
@@ -93,7 +175,7 @@ export function ServicesPanel({ lab }: { lab: Lab }) {
   return (
     <Panel title="Services" icon="link" tag={lab.report && !lab.stale ? `${lab.services.length - off} services${off ? ` · ${off} off` : ''}` : undefined}>
       {lab.report && lab.services.length === 0 && <p className="dim">The report lists no services.</p>}
-      {lab.services.length > 0 && <div>{lab.services.map((s) => <Row key={s.main?.name ?? `outside ${s.name}`} s={s} stale={lab.stale} />)}</div>}
+      <ServiceList lab={lab} />
       {lab.unmatched.length > 0 && (
         <section className="col" style={{ gap: 8 }} aria-label="Also monitored">
           <h3>{lab.report ? 'Also monitored' : 'Monitored by Uptime Kuma'}</h3>

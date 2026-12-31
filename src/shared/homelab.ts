@@ -114,6 +114,8 @@ export function komodoProblems(items: KomodoItem[], alerts: KomodoAlert[], hasRe
 // ---- one row per service -------------------------------------------------------
 
 export interface LabService {
+  /** Tells services apart, and stays the same across deploys. */
+  key: string;
   name: string;
   status: 'bad' | 'warn' | 'ok' | 'off';
   /** Null for a service outside Docker. */
@@ -141,7 +143,7 @@ export function labServices(r: LabReport, monitors: UptimeMonitor[], komodo: Kom
   for (const members of stacks.values()) {
     const mains = members.filter((c) => linked.has(c.name));
     const rows = (mains.length ? mains : members.slice(0, 1)).map((main) => ({
-      name: mains.length || !main.stack ? short(main) : main.stack,
+      name: mains.length > 1 || !main.stack ? short(main) : main.stack,
       main,
       supporting: [] as LabContainer[],
       off: main.parked || main.finished,
@@ -163,6 +165,7 @@ export function labServices(r: LabReport, monitors: UptimeMonitor[], komodo: Kom
     const links = r.links.filter((l) => names.includes(l.service));
     return {
       row: {
+        key: main?.name ?? `outside ${name}`,
         name, main, supporting, links, off,
         problems: problems.filter((p) => names.includes(p.on!)),
         monitors: [] as UptimeMonitor[],
@@ -185,4 +188,10 @@ export function labServices(r: LabReport, monitors: UptimeMonitor[], komodo: Kom
     return { ...row, problems: all, status: all[0]?.level ?? (off ? 'off' : 'ok') };
   });
   return { services: services.sort((a, b) => RANK[a.status] - RANK[b.status] || a.name.localeCompare(b.name)), unmatched };
+}
+
+/** The services shown first, and the ones a user has put aside. */
+export function splitServices(services: LabService[], aside: string[]): { main: LabService[]; quiet: LabService[] } {
+  const isAside = new Set(aside);
+  return { main: services.filter((s) => !isAside.has(s.key)), quiet: services.filter((s) => isAside.has(s.key)) };
 }

@@ -14,7 +14,7 @@ import {
 import { type Env, HttpError, assertSession, hexColor, newId, newSecret, parse, sha256 } from '../lib/core';
 import type { ApiToken, Invite, Me, UserSettings } from '../../shared/types';
 
-const DEFAULT_SETTINGS: UserSettings = { theme: 'instrument', accent: null, apps: null, overview: null };
+const DEFAULT_SETTINGS: UserSettings = { theme: 'instrument', accent: null, apps: null, overview: null, lab: { quiet: [], open: false } };
 
 const settingsSchema = z.object({
   theme: z.enum(['instrument', 'terminal', 'editorial', 'bento']),
@@ -24,6 +24,7 @@ const settingsSchema = z.object({
     .array(z.object({ id: z.string().max(80), size: z.enum(['full', 'half']), hidden: z.boolean() }))
     .max(100)
     .nullable(),
+  lab: z.object({ quiet: z.array(z.string().max(300)).max(500), open: z.boolean() }),
 });
 
 const username = z
@@ -169,7 +170,9 @@ authed.patch('/me', async (c) => {
 });
 
 authed.put('/me/settings', async (c) => {
-  const body = parse(settingsSchema, await c.req.json().catch(() => null));
+  // `lab` came later: a tab or script that doesn't know it keeps what is saved.
+  const sent = parse(settingsSchema.partial({ lab: true }), await c.req.json().catch(() => null));
+  const body: UserSettings = { ...sent, lab: sent.lab ?? readSettings(self(c).settings).lab };
   c.get('db').update(users).set({ settings: JSON.stringify(body) }).where(eq(users.id, c.get('actor').user.id)).run();
   return c.json(body);
 });
