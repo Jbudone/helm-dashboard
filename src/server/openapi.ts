@@ -25,6 +25,8 @@ const list = (name: string) => ({ type: 'array', items: ref(name) });
 const ok = { type: 'object', properties: { ok: { type: 'boolean' } } };
 const memberBody = { type: 'object', required: ['role'], properties: { role: { enum: ['viewer', 'editor'] } } };
 
+const linkFields = { name: { type: 'string' }, url: { type: 'string', format: 'uri' }, group: { type: 'string' }, pinned: { type: 'boolean', description: 'Also show it on the Overview' } };
+
 const paths: Record<string, Partial<Record<Method, object>>> = {
   '/me': { get: op('The token owner', { returns: ref('Me') }) },
   '/users': { get: op('Users on this server (for sharing)', { returns: list('UserRef') }) },
@@ -101,6 +103,19 @@ const paths: Record<string, Partial<Record<Method, object>>> = {
     post: op('Store the latest CodeBurn snapshot for one machine (sent by collectors/codeburn-push.mjs)', { body: { type: 'object' }, status: 201 }),
   },
   '/codeburn/devices/{id}': { delete: op('Forget a machine and its snapshot', { params: [idParam()], returns: ok }) },
+  '/homelab/links': {
+    get: op('Your links to homelab services', { returns: list('LabLink') }),
+    post: op('Add a link', { body: ref('LabLinkInput'), returns: ref('LabLink'), status: 201 }),
+  },
+  '/homelab/links/{id}': {
+    patch: op('Change a link', { params: [idParam()], body: obj(linkFields), returns: ref('LabLink') }),
+    delete: op('Delete a link', { params: [idParam()], returns: ok }),
+  },
+  '/homelab/uptime': {
+    get: op('Status of your Uptime Kuma monitors, down first. Connecting it needs a signed-in browser', {
+      returns: { type: 'object', description: 'url, checkedAt, error, and monitors: name, status (up, down, pending, maintenance), responseMs, uptimeDay, uptimeMonth, certDays' },
+    }),
+  },
   '/security/report': {
     post: op('Replace the IT & security report (admin account). Send the full report each time; unknown fields are refused. Reading it needs a signed-in browser, not a token', {
       body: ref('SecurityReport'),
@@ -187,6 +202,8 @@ export const openapi = {
     securitySchemes: { bearer: { type: 'http', scheme: 'bearer' } },
     schemas: {
       UserRef: obj(userRef),
+      LabLink: obj({ id: s, ...linkFields }),
+      LabLinkInput: obj(linkFields, ['name', 'url']),
       SecurityReport: {
         ...obj(
           {

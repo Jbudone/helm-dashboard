@@ -177,6 +177,39 @@ export interface SecurityReport {
   counts: { scannerOpen: number; scannerUntriaged: number; scannerOpenWeekAgo: number | null } | null;
 }
 
+// ---- Homelab -----------------------------------------------------------------
+
+export interface LabLink {
+  id: string;
+  name: string;
+  url: string;
+  /** Heading it is listed under; empty for none. */
+  group: string;
+  /** Pinned links also appear on the Overview. */
+  pinned: boolean;
+}
+
+export type MonitorStatus = 'up' | 'down' | 'pending' | 'maintenance';
+
+export interface UptimeMonitor {
+  name: string;
+  status: MonitorStatus;
+  responseMs: number | null;
+  /** 0 to 1. Uptime Kuma reports these from version 2. */
+  uptimeDay: number | null;
+  uptimeMonth: number | null;
+  certDays: number | null;
+}
+
+export interface UptimeSummary {
+  /** Where Uptime Kuma is, or null when not connected. */
+  url: string | null;
+  /** Down first. Empty when the last check failed, so nothing old passes for current. */
+  monitors: UptimeMonitor[];
+  checkedAt: number | null;
+  error: string | null;
+}
+
 // ---- Feeds & changelogs ---------------------------------------------------------
 
 export type FeedKind = 'rss' | 'changelog';

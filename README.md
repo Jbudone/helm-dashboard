@@ -68,6 +68,7 @@ After changing `src/server/db/schema.ts`, run `bun run db:generate` and commit t
 | Secrets vault: secret names and age from Infisical, never values | built |
 | API costs: Anthropic, OpenAI, OpenRouter and manual entries | built |
 | Feeds: RSS/Atom reader · Changelogs: GitHub releases and release feeds | built |
+| Homelab: service status from Uptime Kuma, and links to what you run | built |
 | IT & security: what needs attention on your PC, and whether its protections run. Admins only | built; needs a script on the PC |
 | Terminal: SSH in the browser, signed in with a passkey | built |
 
@@ -93,6 +94,15 @@ HELM_URL=https://helm.example.com HELM_TOKEN=helm_pat_… node scripts/seed-chec
 - Feeds and Infisical addresses are chosen by users, so the server refuses private, loopback and link-local addresses for non-admin users (checked on every redirect). Admins may use them, e.g. for a self-hosted Infisical. `HELM_ALLOW_PRIVATE_FETCH=1` lifts the limit for everyone.
 - Secrets vault asks Infisical for names and dates only (`viewSecretValue=false`) and copies named fields, so values are neither requested nor passed on. Give the machine identity read-only access.
 - API costs: Anthropic and OpenAI need admin keys; OpenRouter needs a management key. Figures refresh hourly and when you open the page.
+
+## Homelab
+
+**Homelab → Connect Uptime Kuma** takes its address and an API key (Uptime Kuma: **Settings → API Keys**). Helm reads `/metrics` with it, at most every 30 seconds while someone is looking.
+
+- The Helm server connects, not your browser, so it must be able to reach Uptime Kuma. A login page in front of `/metrics` blocks it.
+- Uptime percentages need Uptime Kuma 2. With version 1 you see status, response time and certificates.
+- The key is encrypted like other stored credentials and never shown again.
+- Links are private to each account. Pinned ones also appear on the Overview.
 
 ## IT & security
 
