@@ -253,20 +253,27 @@ function Trends({ r }: { r: LabReport }) {
   );
 }
 
+/** The server's own figures: processor, memory, GPUs, disks, and when it last started and was backed up. */
+export function ServerNow({ lab }: { lab: Lab }) {
+  const r = lab.report;
+  if (!r) return null;
+  const facts = [`Started ${timeAgo(r.bootAt)}`, `Load ${r.cpu.load.map((n) => n.toFixed(2)).join(' ')}`, r.backup && (r.backup.lastSuccess ? `Last backup ${timeAgo(r.backup.lastSuccess)}` : 'No backup seen yet')].filter(Boolean).join(' · ');
+  return (
+    <div className={`col ${lab.stale ? 'lab-stale' : ''}`} style={{ gap: 20 }}>
+      <Now r={r} />
+      <Disks r={r} />
+      <p className="small dim">{facts}</p>
+    </div>
+  );
+}
+
 export function HealthPanel({ lab }: { lab: Lab }) {
   const r = lab.report;
-  const facts = r && [`Started ${timeAgo(r.bootAt)}`, r.backup && (r.backup.lastSuccess ? `Last backup ${timeAgo(r.backup.lastSuccess)}` : 'No backup seen yet')].filter(Boolean).join(' · ');
   return (
     <Panel title="Health" icon="server" tag={r ? `Reported ${timeAgo(r.generatedAt)}` : undefined}>
       <Verdict lab={lab} />
       {lab.needsSetup && <ReporterSetup />}
-      {r && (
-        <div className={`col ${lab.stale ? 'lab-stale' : ''}`} style={{ gap: 20 }}>
-          <Now r={r} />
-          <Disks r={r} />
-          <p className="small dim">{facts}</p>
-        </div>
-      )}
+      <ServerNow lab={lab} />
     </Panel>
   );
 }

@@ -7,8 +7,8 @@ import { useApiMutation } from '../../hooks';
 import { ConfirmButton, Icon, Panel } from '../../ui';
 import { ConnectionsPanel } from './connections';
 import { LINKS, useLab } from './data';
-import { HealthPanel, UsagePanel, Verdict } from './HealthPanel';
-import { ServicesPanel } from './ServicesPanel';
+import { HealthPanel, ServerNow, UsagePanel, Verdict } from './HealthPanel';
+import { ServiceList, ServicesPanel } from './ServicesPanel';
 
 const useLinks = () => useQuery({ queryKey: LINKS[0]!, queryFn: () => api<LabLink[]>('/homelab/links') });
 
@@ -143,14 +143,16 @@ export function HomelabPage() {
   );
 }
 
-/** Overview widget: what needs a look, then the pinned links. */
+/** Overview widget: what needs a look, the server's figures, the pinned links, then every service. */
 export function HomelabWidget() {
   const lab = useLab();
   const pinned = (useLinks().data ?? []).filter((l) => l.pinned);
   return (
     <Panel title="Homelab" icon="server" tag={lab.counts} actions={<Link to="/homelab" className="chip">Details</Link>}>
       <Verdict lab={lab} />
+      <ServerNow lab={lab} />
       {pinned.length > 0 && <div className="chips">{pinned.map((l) => <LinkChip key={l.id} link={l} />)}</div>}
+      <ServiceList lab={lab} />
     </Panel>
   );
 }

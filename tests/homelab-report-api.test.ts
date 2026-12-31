@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { openDb } from '../src/server/db';
 import { createApp } from '../src/server/app';
 import { net } from '../src/server/lib/net';
-import { STALE_AFTER, daysUntilFull, isStale, labServices, reportProblems } from '../src/shared/homelab';
+import { STALE_AFTER, daysUntilFull, isStale, labServices, reportProblems, splitServices } from '../src/shared/homelab';
 import type { KomodoItem, LabContainer, LabReport, UptimeMonitor } from '../src/shared/types';
 
 const NOW = Date.now();
@@ -100,6 +100,13 @@ describe('what is worth a look', () => {
   });
 });
 
+test('splits services by the ones put aside, and a new one starts in the main list', () => {
+  const r = report({ containers: [box('wiki'), box('a')], outside: [{ name: 'wiki', up: true, parked: false }] });
+  const { main, quiet } = splitServices(labServices(r, [], [], NOW).services, ['wiki', 'long gone']);
+  expect(quiet.map((s) => s.key)).toEqual(['wiki']);
+  expect(main.map((s) => s.key).sort()).toEqual(['a', 'outside wiki']);
+});
+
 describe('one row per service', () => {
   const link = (service: string, label = 'Private', url = `https://${service}.example.com`) => ({ service, label, url });
   const names = (r: LabReport, monitors: UptimeMonitor[] = [], komodo: KomodoItem[] = []) =>
@@ -116,6 +123,11 @@ describe('one row per service', () => {
   test('a stack without addresses is one row, and a lone container is one too', () => {
     const r = report({ containers: [box('proxy', { stack: 'edge', service: 'proxy' }), box('tunnel', { stack: 'edge', service: 'tunnel' }), box('solo', { stack: null, service: null })] });
     expect(names(r)).toEqual([['edge', ['tunnel']], ['solo', []]]);
+  });
+
+  test('the only service with an address goes by the name of its stack', () => {
+    const r = report({ containers: [box('manager-core-1', { stack: 'manager', service: 'core' }), box('manager-db-1', { stack: 'manager', service: 'db' })], links: [link('manager-core-1')] });
+    expect(names(r)).toEqual([['manager', ['manager-db-1']]]);
   });
 
   test('trouble in a helper shows on the row and moves it up; parked goes last', () => {

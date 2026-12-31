@@ -52,7 +52,7 @@ beforeAll(async () => {
 beforeEach(() => void db.delete(securityReports).run());
 afterEach(() => setSystemTime());
 
-const viewer = (role: Me['role'], apps: string[] | null = null) => ({ role, settings: { theme: 'instrument', accent: null, apps, overview: null } }) as const;
+const viewer = (role: Me['role'], apps: string[] | null = null) => ({ role, settings: { theme: 'instrument', accent: null, apps, overview: null, lab: { quiet: [] as string[], open: false } } }) as const;
 
 describe('who can use it', () => {
   test('nothing sent yet reads as null', async () => {

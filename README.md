@@ -127,6 +127,7 @@ One row per service (state, version or commit, deploy time, links), and the serv
          - /var/lib/helm-homelab:/homelab:ro
    ```
 
+- The Overview card and the Homelab page list every service. Drag the ones you care less about under the dots, or use a row's arrow button. Each user has their own lists.
 - `python3 ~/homelab-report.py check` prints a report; `uninstall` removes it. Problems are in `journalctl -u helm-homelab`.
 - The script runs as its own user with read access to Docker, which is as powerful as root. It only sends Docker read requests, has no network access and can write only to its own folder.
 - Process arguments, container environment variables and IP addresses are left out. Helm refuses a report with fields it doesn't know.

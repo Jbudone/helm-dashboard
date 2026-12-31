@@ -19,6 +19,7 @@ export interface UserSettings {
   accent: string | null; // null = the theme's default accent
   apps: string[] | null; // enabled app ids, in menu order; null = all
   overview: OverviewItem[] | null; // null = default layout
+  lab: { quiet: string[]; open: boolean }; // homelab services put aside (LabService.key), and whether that list is open
 }
 
 export interface Me {

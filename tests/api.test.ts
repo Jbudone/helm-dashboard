@@ -81,11 +81,16 @@ describe('accounts', () => {
   });
 
   test('settings round-trip per user', async () => {
-    const settings = { theme: 'terminal', accent: '#ffb454', apps: ['todos'], overview: null };
+    const settings = { theme: 'terminal', accent: '#ffb454', apps: ['todos'], overview: null, lab: { quiet: ['wiki-1'], open: true } };
     expect((await call('PUT', '/me/settings', settings, sam)).status).toBe(200);
     expect((await call('GET', '/me', undefined, sam)).body.settings).toEqual(settings);
     expect((await call('GET', '/me', undefined, josh)).body.settings.theme).toBe('instrument');
     expect((await call('PUT', '/me/settings', { ...settings, theme: 'nope' }, sam)).status).toBe(400);
+    // A tab or script from before a setting existed must not wipe it.
+    const { lab, ...older } = settings;
+    expect((await call('PUT', '/me/settings', older, sam)).body.lab).toEqual(lab);
+    expect((await call('GET', '/me', undefined, sam)).body.settings).toEqual(settings);
+    expect((await call('GET', '/me', undefined, josh)).body.settings.lab).toEqual({ quiet: [], open: false });
   });
 });
 
