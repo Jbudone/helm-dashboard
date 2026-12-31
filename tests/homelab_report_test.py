@@ -88,6 +88,13 @@ class Links(unittest.TestCase):
                               [self.container("a-web-1", "a", "web"), self.container("b-web-1", "b", "web")])
         self.assertEqual(links[0]["service"], "b-web-1")
 
+    def test_finds_a_container_by_its_network_alias(self):
+        detail = inspected()
+        detail["NetworkSettings"] = {"Networks": {"edge": {"Aliases": ["tool-core"], "IPAddress": "192.0.2.9"}, "other": {"Aliases": None}}}
+        core = hr.container(listed("tool-core-1", stack="tool", service="core"), detail, None, {}, lambda _id: None)
+        links, outside = self.build([("tool", "Private", [("tool.example.com", ["tool-core:9120"])])], [core])
+        self.assertEqual((links[0]["service"], outside), ("tool-core-1", []))
+
     def test_a_container_wins_over_an_address_in_the_same_route(self):
         links, outside = self.build([("ide", "Private", [("ide.example.com", ["192.0.2.4:9", "ide:3000"])])], [self.container("ide", "ide")])
         self.assertEqual((links[0]["service"], outside), ("ide", []))

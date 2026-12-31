@@ -161,6 +161,7 @@ def container(item, detail, usage, config, image_created):
         "memory": usage["memory"] if usage else None,
         "parked": bool(parked) and not running,
         "finished": item["State"] == "exited" and exit_code == 0 and (host.get("RestartPolicy") or {}).get("Name", "no") in ("no", ""),
+        "_aliases": [a for n in ((detail.get("NetworkSettings") or {}).get("Networks") or {}).values() for a in n.get("Aliases") or []],
         "_host_network": host.get("NetworkMode") == "host",
     }
 
@@ -296,7 +297,7 @@ def build_links(files, containers, config, open_ports):
     links, outside = [], {}
 
     def named(name, stack=None):
-        same = [c for c in containers if name in (c["service"], c["name"])]
+        same = [c for c in containers if name in (c["service"], c["name"], *c.get("_aliases", []))]
         return next((c for c in same if c["stack"] == stack), same[0] if same else None)
 
     def add_outside(name, address):
