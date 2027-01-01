@@ -193,6 +193,12 @@ describe('the report endpoint', () => {
     expect((await get({})).status).toBe(401);
   });
 
+  test('accepts a report with and without who uses a GPU', async () => {
+    const gpu = { index: 1, name: 'GPU', percent: 0, memUsed: 1, memTotal: 2, tempC: 40 };
+    writeFileSync(file, JSON.stringify(report({ gpus: [gpu, { ...gpu, use: null }, { ...gpu, use: 'Chat' }] })));
+    expect((await get()).body).toMatchObject({ error: null, report: { gpus: [{}, { use: null }, { use: 'Chat' }] } });
+  });
+
   test('says when it is not set up, missing, broken or too big', async () => {
     writeFileSync(file, '{"half":');
     expect((await get()).body).toMatchObject({ configured: true, report: null, error: expect.stringContaining('read') });

@@ -3,7 +3,7 @@ import type { LabContainer, UptimeMonitor } from '../../../shared/types';
 import { type LabService, percent, splitServices } from '../../../shared/homelab';
 import { errorText } from '../../api';
 import { useSaveSettings, useUser } from '../../hooks';
-import { timeAgo } from '../../lib/dates';
+import { age, timeAgo } from '../../lib/dates';
 import { Icon, Panel } from '../../ui';
 import type { Lab } from './data';
 import { bytes } from './HealthPanel';
@@ -32,25 +32,24 @@ function Version({ c }: { c: LabContainer }) {
 }
 
 const uptimeText = (m: UptimeMonitor) => (m.status === 'maintenance' ? 'In maintenance' : m.uptimeMonth !== null ? `${percent(m.uptimeMonth)} up in 30 d` : null);
-const usage = (list: LabContainer[]) => {
-  const running = list.filter((c) => c.memory !== null);
-  if (!running.length) return null;
-  const cpu = running.reduce((n, c) => n + (c.cpu ?? 0), 0);
-  return `${bytes(running.reduce((n, c) => n + c.memory!, 0))}${cpu >= 0.1 ? ` · ${cpu.toFixed(1)}% CPU` : ''}`;
+const sum = (list: LabContainer[], what: 'cpu' | 'memory') => {
+  const known = list.flatMap((c) => c[what] ?? []);
+  return known.length ? known.reduce((n, v) => n + v, 0) : null;
 };
 
+/** One service on one line. What doesn't fit a narrow card is in the row's tooltip. */
 function Row({ s, stale, aside, onMove, onDrag }: { s: LabService; stale: boolean; aside: boolean; onMove: () => void; onDrag: (on: boolean) => void }) {
+  const [open, setOpen] = useState(false);
   const where = aside ? `Move ${s.name} back to the main list` : `Move ${s.name} under the dots`;
   // Without a current report, only what Uptime Kuma still sees can be trusted.
   const live = s.monitors.some((m) => m.status === 'down');
   const status = !stale ? s.status : live ? 'bad' : 'unknown';
   const members = [s.main, ...s.supporting].filter((c) => c !== null);
-  const facts = [
-    s.status === 'off' && !stale && (s.main?.finished ? 'Finished' : 'Parked'),
-    ...s.monitors.map(uptimeText),
-    usage(members),
-    !s.main && 'Outside Docker',
-  ].filter(Boolean);
+  const memory = sum(members, 'memory');
+  const cpu = sum(members, 'cpu');
+  const uptime = s.monitors.map(uptimeText).filter(Boolean).join(' · ');
+  const off = s.status === 'off' && !stale ? (s.main?.finished && !s.main.parked ? 'Finished' : 'Parked') : null;
+  const more = [...(stale ? [] : s.problems.map((p) => p.text)), s.main && `Deployed ${new Date(s.main.deployedAt).toLocaleString()}`, cpu !== null && `${cpu.toFixed(1)}% CPU`, uptime].filter(Boolean).join('\n');
   return (
     <div
       className="lab-row"
@@ -62,24 +61,26 @@ function Row({ s, stale, aside, onMove, onDrag }: { s: LabService; stale: boolea
       }}
       onDragEnd={() => onDrag(false)}
     >
-      <div className="lab-name">
-        <Mark status={status} />
-        <div style={{ minWidth: 0 }}>
-          <span style={{ overflowWrap: 'anywhere' }}>{s.name}</span>
-          {!stale && s.problems.map((p, i) => <span key={i} className="small" style={{ display: 'block', overflowWrap: 'anywhere' }}>{p.text}</span>)}
-        </div>
+      <Mark status={status} />
+      <div className="lab-name" title={more || undefined}>
+        <span className="ellipsis">{s.name}</span>
+        {s.supporting.length > 0 && (
+          <button type="button" className="lab-plus small" aria-expanded={open} aria-label={`${s.supporting.length} supporting ${s.supporting.length === 1 ? 'container' : 'containers'} of ${s.name}`} title="Supporting containers" onClick={() => setOpen(!open)}>
+            +{s.supporting.length}
+          </button>
+        )}
+        {s.updateAvailable && <span className="small" style={{ color: 'var(--accent)' }} title="Update available">Update</span>}
       </div>
-      <div className="lab-meta small dim">
-        <span className="lab-version">
-        {s.main && <Version c={s.main} />}
-        {s.updateAvailable && <span className="badge">Update available</span>}
-        </span>
-        <span title={s.main ? new Date(s.main.deployedAt).toLocaleString() : undefined}>{s.main && `Deployed ${timeAgo(s.main.deployedAt)}`}</span>
-        <span>{facts.join(' · ')}</span>
+      <div className="lab-facts small dim">
+        <span className="ellipsis" title={s.main ? undefined : 'Runs outside Docker'}>{s.main ? <Version c={s.main} /> : 'Not Docker'}</span>
+        <span title={s.main ? `Deployed ${new Date(s.main.deployedAt).toLocaleString()}` : undefined}>{s.main && age(s.main.deployedAt)}</span>
+        <span>{off ?? (memory !== null && bytes(memory))}</span>
+        <span className="lab-wide">{!off && cpu !== null && (cpu < 0.05 ? '0%' : `${cpu.toFixed(1)}%`)}</span>
+        <span className="lab-wide ellipsis">{uptime}</span>
       </div>
-      <div className="chips lab-links">
+      <div className="lab-links small">
         {s.links.map((l) => (
-          <a key={l.url} className="chip" draggable={false} href={l.url} target="_blank" rel="noreferrer" title={l.url} aria-label={`${s.name}: ${l.label}`}>
+          <a key={l.url} draggable={false} href={l.url} target="_blank" rel="noreferrer" title={l.url} aria-label={`${s.name}: ${l.label}`}>
             {l.label}
           </a>
         ))}
@@ -87,9 +88,8 @@ function Row({ s, stale, aside, onMove, onDrag }: { s: LabService; stale: boolea
       <button type="button" className="ibtn bare lab-move" aria-label={where} title={where} onClick={onMove}>
         <Icon name={aside ? 'up' : 'down'} size={16} />
       </button>
-      {s.supporting.length > 0 && (
-        <details className="lab-more">
-          <summary className="small dim lab-fold">{s.supporting.length} supporting {s.supporting.length === 1 ? 'container' : 'containers'}</summary>
+      {open && (
+        <div className="lab-more">
           {s.supporting.map((c) => (
             <div className="table-row small" key={c.name}>
               <span className="grow" style={{ flexBasis: 160, overflowWrap: 'anywhere' }}>{c.name}</span>
@@ -99,7 +99,7 @@ function Row({ s, stale, aside, onMove, onDrag }: { s: LabService; stale: boolea
               <span className="dim">{timeAgo(c.deployedAt)}</span>
             </div>
           ))}
-        </details>
+        </div>
       )}
     </div>
   );
@@ -150,6 +150,19 @@ export function ServiceList({ lab }: { lab: Lab }) {
   const worst = lab.stale ? undefined : lists.quiet.find((s) => s.status === 'bad' || s.status === 'warn')?.status;
   return (
     <div className="lab-lists">
+      <div className="lab-row lab-head tag" aria-hidden="true">
+        <span />
+        <span>Service</span>
+        <div className="lab-facts">
+          <span>Version</span>
+          <span>Deployed</span>
+          <span>Memory</span>
+          <span className="lab-wide">CPU</span>
+          <span className="lab-wide" />
+        </div>
+        <span className="lab-links">Open</span>
+        <span />
+      </div>
       <div {...target('main')} role="group" aria-label="Services">
         {rows('main')}
         {lists.main.length === 0 && <p className="small dim lab-none">Drag a service here to keep it in view.</p>}

@@ -6,5 +6,6 @@
   "outside": { "syncthing": "127.0.0.1:8384" },
   "links": { "wiki": { "ProdDeck": "https://proddeck.example.com/p/wiki" } },
   "parked": ["game-server"],
+  "gpuUse": { "1": { "file": "/run/gpu-owner", "means": { "ai": "Chat", "game": "Game server" } } },
   "backupUnit": "restic-backup.service"
 }

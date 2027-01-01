@@ -2055,48 +2055,69 @@ summary {
 }
 .lab-row {
   display: grid;
-  grid-template-columns: minmax(0, 1.2fr) minmax(0, 2.2fr) minmax(0, 1.2fr) 32px;
+  grid-template-columns: 14px minmax(0, 1.3fr) minmax(0, 1fr) 72px 72px 56px minmax(0, 1fr) 150px 28px;
   align-items: center;
-  gap: 2px 16px;
-  padding: 7px 0;
+  column-gap: 12px;
+  min-height: 31px;
   border-top: 1px solid var(--line-soft);
   cursor: grab;
 }
-.lab-row:first-child {
+.lab-head {
+  min-height: 24px;
   border-top: 0;
+  cursor: default;
+  font-size: 10px;
+  letter-spacing: 0.02em;
+}
+.lab-row > [role='img'] {
+  font-size: 11px;
 }
 .lab-name {
-  display: grid;
-  grid-template-columns: 16px minmax(0, 1fr);
-  gap: 8px;
-}
-.lab-meta {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  align-items: center;
-  gap: 2px 14px;
-}
-.lab-version {
   display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
+  align-items: center;
+  gap: 8px;
   min-width: 0;
 }
+.lab-plus {
+  flex: none;
+  padding: 0 4px;
+  border: 0;
+  background: none;
+  color: var(--dim);
+  cursor: pointer;
+}
+.lab-plus:hover,
+.lab-plus[aria-expanded='true'] {
+  color: var(--accent);
+}
+.lab-facts {
+  display: contents; /* its items are columns of the row, until a phone puts them under the name */
+}
+.lab-facts > * {
+  min-width: 0;
+  white-space: nowrap;
+}
 .lab-links {
+  display: flex;
   justify-content: flex-end;
-  gap: 6px;
+  gap: 10px;
+  white-space: nowrap;
+}
+.lab-links a {
+  color: var(--dim);
+  text-decoration: none;
+}
+.lab-links a:hover {
+  color: var(--accent);
 }
 .lab-move {
-  width: 32px;
-  height: 32px;
+  width: 28px;
+  height: 28px;
 }
 .lab-more {
-  grid-column: 1 / -1;
-  padding-left: 24px;
-}
-.lab-fold {
-  cursor: pointer;
-  padding: 4px 0;
+  grid-column: 2 / -1;
+  padding-bottom: 6px;
+  overflow-wrap: anywhere;
 }
 .lab-dots {
   display: flex;
@@ -2120,11 +2141,48 @@ summary {
 .lab-stats {
   grid-template-columns: repeat(auto-fit, minmax(min(200px, 45%), 1fr));
 }
+.lab-glance {
+  container-type: inline-size;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.lab-gauges {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(104px, 45%), 1fr));
+  border: 1px solid var(--line-soft);
+  border-radius: var(--r-card);
+  background: var(--card);
+  padding: 4px 0;
+}
+.lab-gauge {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: baseline;
+  gap: 6px 8px;
+  padding: 8px 14px;
+}
+.lab-gauge .stat-num {
+  font-size: 18px;
+  line-height: 1;
+}
+.lab-gauge .meter,
+.lab-gauge .small {
+  grid-column: 1 / -1;
+}
+.lab-disks {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(130px, 45%), 1fr));
+  gap: 10px 20px;
+}
+.lab-disk {
+  display: grid;
+  gap: 5px;
+}
+.lab-disk .meter {
+  height: 4px !important;
+}
 @media (hover: hover) and (pointer: fine) {
-  .lab-links .chip {
-    min-height: 30px;
-    padding: 0 10px;
-  }
   /* A mouse can drag, so the button only shows on the row in use. */
   .lab-move {
     opacity: 0;
@@ -2134,49 +2192,68 @@ summary {
     opacity: 1;
   }
 }
-@media (pointer: coarse) {
-  .lab-row {
-    grid-template-columns: minmax(0, 1.2fr) minmax(0, 2.2fr) minmax(0, 1.2fr) 44px;
-  }
-  .lab-move {
-    width: 44px;
-    height: 44px;
-  }
-  .lab-fold {
-    padding: 10px 0;
-  }
-}
 @container (max-width: 760px) {
   .lab-row {
-    grid-template-columns: minmax(0, 1fr) auto auto;
+    grid-template-columns: 14px minmax(0, 1fr) 86px 58px 50px 104px 22px;
     column-gap: 8px;
   }
-  .lab-links {
-    grid-area: 1 / 2;
-  }
-  .lab-move {
-    grid-area: 1 / 3;
-  }
-  .lab-meta {
-    grid-column: 1 / -1;
-    display: flex;
-    flex-wrap: wrap;
-    padding-left: 24px;
-  }
-  .lab-meta > :empty {
+  .lab-wide {
     display: none;
   }
-}
-@container (max-width: 420px) {
-  .lab-row {
-    grid-template-columns: minmax(0, 1fr) auto;
-  }
   .lab-move {
-    grid-area: 1 / 2;
+    width: 22px;
+  }
+}
+@container (max-width: 430px) {
+  .lab-gauges {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .lab-row {
+    grid-template-columns: 14px minmax(0, 1fr) auto 28px;
+    padding: 3px 0;
+  }
+  .lab-head {
+    display: none;
+  }
+  .lab-facts {
+    grid-area: 2 / 2;
+    display: flex;
+    gap: 8px;
+    overflow: hidden;
+  }
+  .lab-facts > :not(:first-child) {
+    flex: none;
+  }
+  .lab-facts > :empty {
+    display: none;
+  }
+  .lab-links,
+  .lab-move {
+    grid-row: 1 / 3;
   }
   .lab-links {
-    grid-area: auto / 1 / auto / -1;
-    justify-content: flex-start;
-    padding-left: 24px;
+    grid-column: 3;
+  }
+  .lab-move {
+    grid-column: 4;
+    width: 28px;
+  }
+}
+@media (pointer: coarse) {
+  .lab-row {
+    min-height: 44px;
+  }
+  .lab-head {
+    min-height: 24px;
+  }
+  .lab-links a,
+  .lab-plus {
+    padding: 12px 4px;
+  }
+  .lab-links {
+    gap: 2px;
+  }
+  .lab-move {
+    height: 44px;
   }
 }
