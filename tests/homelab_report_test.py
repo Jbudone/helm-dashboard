@@ -260,6 +260,17 @@ class Report(unittest.TestCase):
         held.write_text("SECRET")  # only words from the settings may leave the server
         self.assertEqual(uses(), [None, None])
 
+    def test_a_wrong_gpu_setting_only_costs_its_label(self):
+        held = self.proc / "holder"
+        held.write_bytes(b"\xff\xfe")
+        good = {"file": str(held), "means": {}}
+        for wrong in ("text", {}, {"file": str(held)}, good, {**good, "means": "ai"}):
+            self.assertEqual([g["use"] for g in self.collect({}, config={"gpuUse": {"1": wrong}})["gpus"]], [None, None])
+        held.write_text("ai")
+        for name, shown in ((7, None), ("", None), ("x" * 300, "x" * 100)):
+            self.assertEqual(hr.gpu_use({"gpuUse": {"1": {"file": str(held), "means": {"ai": name}}}}, 1), shown)
+        self.assertIsNone(hr.gpu_use({"gpuUse": ["1"]}, 1))
+
     def test_process_arguments_stay_out(self):
         self.assertNotIn("TOP-SECRET", json.dumps(self.collect({})))
 

@@ -2253,6 +2253,9 @@ summary {
   .lab-links {
     gap: 2px;
   }
+  .lab-plus {
+    margin: -12px 0; /* room to tap without a taller row */
+  }
   .lab-move {
     height: 44px;
   }

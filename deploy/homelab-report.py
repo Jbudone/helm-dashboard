@@ -399,15 +399,13 @@ def read_gpus():
 
 def gpu_use(config, index):
     """Who has a GPU that several services take turns on, by a word another program keeps in a file."""
-    source = config.get("gpuUse", {}).get(str(index))
-    if not source:
-        return None
     try:
-        with open(source["file"]) as f:
-            word = f.read(100).strip()
-    except OSError:
+        source = config["gpuUse"][str(index)]
+        with open(source["file"], errors="replace") as f:
+            name = source["means"].get(f.read(100).strip())  # never the file's own text
+        return clip(name) or None if isinstance(name, str) else None
+    except (OSError, KeyError, TypeError, AttributeError):  # not set, or set wrong: only the label is lost
         return None
-    return source["means"].get(word)  # never the file's own text
 
 
 def user_name(uid):
