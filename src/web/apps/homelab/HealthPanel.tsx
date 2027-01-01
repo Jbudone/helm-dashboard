@@ -264,7 +264,7 @@ export function ServerGlance({ lab }: { lab: Lab }) {
   const degrees = (t: number | null) => (t === null ? null : `${Math.round(t)} °C`);
   const main = [
     { name: 'CPU', value: r.cpu.percent, note: degrees(r.cpu.tempC), more: `${r.cpu.cores} threads` },
-    { name: 'Memory', value: memory, note: `${bytes(used)} of ${bytes(r.memory.total)}`, more: '' },
+    { name: 'RAM', value: memory, note: `${bytes(used)} of ${bytes(r.memory.total)}`, more: '' },
     ...r.gpus.map((g) => ({ name: `GPU ${g.index}`, value: g.percent, note: g.use ?? degrees(g.tempC), more: [g.name, `${bytes(g.memUsed)} of ${bytes(g.memTotal)}`, degrees(g.tempC)].filter(Boolean).join(' · ') })),
   ];
   // The fullest first: those are the ones to watch.
