@@ -397,6 +397,17 @@ def read_gpus():
     return gpus
 
 
+def gpu_use(config, index):
+    """Who has a GPU that several services take turns on, by a word another program keeps in a file."""
+    try:
+        source = config["gpuUse"][str(index)]
+        with open(source["file"], errors="replace") as f:
+            name = source["means"].get(f.read(100).strip())  # never the file's own text
+        return clip(name) or None if isinstance(name, str) else None
+    except (OSError, KeyError, TypeError, AttributeError):  # not set, or set wrong: only the label is lost
+        return None
+
+
 def user_name(uid):
     try:
         return pwd.getpwuid(uid).pw_name
@@ -519,7 +530,7 @@ def collect(config, state, now, docker=None, systemctl=run_systemctl, gpus=read_
         "memory": memory,
         "disks": disks,
         "dockerReclaimable": None if "docker" in missing else reclaimable(docker, state, now),
-        "gpus": attempt("gpu", gpus, []),
+        "gpus": [{**g, "use": gpu_use(config, g["index"])} for g in attempt("gpu", gpus, [])],
         "processes": read_processes(proc, state, now, cpu["cores"]),
         "containers": [{k: v for k, v in c.items() if not k.startswith("_")} for c in containers],
         "outside": outside,

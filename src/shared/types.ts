@@ -295,7 +295,7 @@ export interface LabReport {
   memory: { total: number; available: number; swapTotal: number; swapFree: number };
   disks: { mount: string; total: number; used: number; free: number }[];
   dockerReclaimable: number | null;
-  gpus: { index: number; name: string; percent: number | null; memUsed: number; memTotal: number; tempC: number | null }[];
+  gpus: { index: number; name: string; percent: number | null; memUsed: number; memTotal: number; tempC: number | null; use?: string | null }[]; // use: who has it, when services take turns
   processes: { cpu: LabProcess[]; memory: LabProcess[] };
   containers: LabContainer[];
   /** Services that don't run in Docker. */

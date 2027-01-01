@@ -27,7 +27,7 @@ const reportSchema: z.ZodType<LabReport> = z.strictObject({
   memory: z.strictObject({ total: size, available: size, swapTotal: size, swapFree: size }),
   disks: z.array(z.strictObject({ mount: text(200), total: size, used: size, free: size })).max(100),
   dockerReclaimable: size.nullable(),
-  gpus: z.array(z.strictObject({ index: z.number().int(), name: text(), percent, memUsed: size, memTotal: size, tempC: z.number().nullable() })).max(32),
+  gpus: z.array(z.strictObject({ index: z.number().int(), name: text(), percent, memUsed: size, memTotal: size, tempC: z.number().nullable(), use: text().nullish() })).max(32),
   processes: z.strictObject({ cpu: z.array(process_).max(50), memory: z.array(process_).max(50) }),
   containers: z
     .array(

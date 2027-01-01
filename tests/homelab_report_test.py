@@ -212,7 +212,7 @@ class Report(unittest.TestCase):
             if units is None:
                 raise OSError("no systemd")
             return units[args[0]]
-        return hr.collect(config or {}, state, now, docker=docker or FakeDocker([listed("app")]), systemctl=systemctl, gpus=lambda: [], proc=self.proc, sensors=self.proc / "none")
+        return hr.collect(config or {}, state, now, docker=docker or FakeDocker([listed("app")]), systemctl=systemctl, gpus=lambda: [{"index": 0}, {"index": 1}], proc=self.proc, sensors=self.proc / "none")
 
     def test_first_run_has_no_cpu_figures_and_the_second_does(self):
         state, docker = {}, FakeDocker([listed("app")])
@@ -249,6 +249,27 @@ class Report(unittest.TestCase):
         self.assertEqual((self.collect({}, docker=docker, units={"list-units": ""})["missing"]), [])
         docker.status = 500
         self.assertIn("docker", self.collect({}, docker=docker)["missing"])
+
+    def test_says_who_has_a_shared_gpu(self):
+        held = self.proc / "holder"
+        config = {"gpuUse": {"1": {"file": str(held), "means": {"ai": "Chat", "game": "Game"}}}}
+        uses = lambda: [g["use"] for g in self.collect({}, config=config)["gpus"]]
+        self.assertEqual(uses(), [None, None])  # no such file
+        held.write_text("ai\n")
+        self.assertEqual(uses(), [None, "Chat"])
+        held.write_text("SECRET")  # only words from the settings may leave the server
+        self.assertEqual(uses(), [None, None])
+
+    def test_a_wrong_gpu_setting_only_costs_its_label(self):
+        held = self.proc / "holder"
+        held.write_bytes(b"\xff\xfe")
+        good = {"file": str(held), "means": {}}
+        for wrong in ("text", {}, {"file": str(held)}, good, {**good, "means": "ai"}):
+            self.assertEqual([g["use"] for g in self.collect({}, config={"gpuUse": {"1": wrong}})["gpus"]], [None, None])
+        held.write_text("ai")
+        for name, shown in ((7, None), ("", None), ("x" * 300, "x" * 100)):
+            self.assertEqual(hr.gpu_use({"gpuUse": {"1": {"file": str(held), "means": {"ai": name}}}}, 1), shown)
+        self.assertIsNone(hr.gpu_use({"gpuUse": ["1"]}, 1))
 
     def test_process_arguments_stay_out(self):
         self.assertNotIn("TOP-SECRET", json.dumps(self.collect({})))

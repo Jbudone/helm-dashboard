@@ -39,5 +39,14 @@ export function timeAgo(ms: number): string {
   return new Date(ms).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
 }
 
+/** As short as it gets, for a column headed by what happened: "5 min", "4 h", "3 d", "Dec 20". */
+export function age(ms: number): string {
+  const ago = timeAgo(ms);
+  if (ago === 'just now') return 'now';
+  if (ago.endsWith(' ago')) return ago.slice(0, -4);
+  const d = new Date(ms);
+  return d.toLocaleDateString(undefined, d.getFullYear() === new Date().getFullYear() ? { month: 'short', day: 'numeric' } : { month: 'short', year: '2-digit' });
+}
+
 export const headerDate = () =>
   new Date().toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' });

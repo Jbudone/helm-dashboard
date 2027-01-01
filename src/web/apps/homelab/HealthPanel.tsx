@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import type { LabPoint, LabReport } from '../../../shared/types';
 import { daysUntilFull, diskName, diskPercent, duration } from '../../../shared/homelab';
-import { timeAgo } from '../../lib/dates';
+import { age, timeAgo } from '../../lib/dates';
 import { Panel } from '../../ui';
 import { ReporterSetup } from './connections';
 import type { Lab } from './data';
@@ -72,11 +72,14 @@ function Now({ r }: { r: LabReport }) {
       <Stat label="CPU" value={pct(r.cpu.percent)} meter={r.cpu.percent} note={[`${r.cpu.cores} threads`, r.cpu.tempC !== null && `${r.cpu.tempC} °C`].filter(Boolean).join(' · ')} />
       <Stat label="Memory" value={pct((used / r.memory.total) * 100)} meter={(used / r.memory.total) * 100} note={`${bytes(used)} of ${bytes(r.memory.total)}${swap > 0 ? ` · ${bytes(swap)} swap` : ''}`} />
       {r.gpus.map((g) => (
-        <Stat key={g.index} label={`GPU ${g.index}`} value={pct(g.percent)} meter={g.percent} note={[`${bytes(g.memUsed)} of ${bytes(g.memTotal)}`, g.tempC !== null && `${Math.round(g.tempC)} °C`].filter(Boolean).join(' · ')} />
+        <Stat key={g.index} label={`GPU ${g.index}`} value={pct(g.percent)} meter={g.percent} note={[g.use, `${bytes(g.memUsed)} of ${bytes(g.memTotal)}`, g.tempC !== null && `${Math.round(g.tempC)} °C`].filter(Boolean).join(' · ')} />
       ))}
     </div>
   );
 }
+
+const diskColor = (used: number, days: number | null) =>
+  used >= 90 || (days !== null && days <= 7) ? 'var(--bad)' : used >= 75 || (days !== null && days <= 30) ? 'var(--warn)' : 'var(--accent)';
 
 function Disks({ r }: { r: LabReport }) {
   return (
@@ -86,14 +89,13 @@ function Disks({ r }: { r: LabReport }) {
         {r.disks.map((d) => {
           const used = diskPercent(d);
           const days = daysUntilFull(r, d.mount);
-          const color = used >= 90 || (days !== null && days <= 7) ? 'var(--bad)' : used >= 75 || (days !== null && days <= 30) ? 'var(--warn)' : 'var(--accent)';
           return (
             <div key={d.mount} className="col" style={{ gap: 6 }}>
               <div className="row between" style={{ fontSize: 13 }}>
                 <span className="ellipsis" title={d.mount}>{diskName(d.mount)}</span>
                 <span className="mono small" style={{ whiteSpace: 'nowrap' }}>{Math.round(used)}%</span>
               </div>
-              <Meter value={used} color={color} />
+              <Meter value={used} color={diskColor(used, days)} />
               <span className="small dim">
                 {bytes(d.free)} free{days !== null && ` · full in about ${duration(days)}`}
               </span>
@@ -249,6 +251,57 @@ function Trends({ r }: { r: LabReport }) {
           </details>
         </>
       )}
+    </div>
+  );
+}
+
+/** The same figures in a few lines, for the Overview card. Details are on hover and on the Homelab page. */
+export function ServerGlance({ lab }: { lab: Lab }) {
+  const r = lab.report;
+  if (!r) return null;
+  const used = r.memory.total - r.memory.available;
+  const memory = (used / r.memory.total) * 100;
+  const degrees = (t: number | null) => (t === null ? null : `${Math.round(t)} °C`);
+  const main = [
+    { name: 'CPU', value: r.cpu.percent, note: degrees(r.cpu.tempC), more: `${r.cpu.cores} threads` },
+    { name: 'Memory', value: memory, note: `${bytes(used)} of ${bytes(r.memory.total)}`, more: '' },
+    ...r.gpus.map((g) => ({ name: `GPU ${g.index}`, value: g.percent, note: g.use ?? degrees(g.tempC), more: [g.name, `${bytes(g.memUsed)} of ${bytes(g.memTotal)}`, degrees(g.tempC)].filter(Boolean).join(' · ') })),
+  ];
+  // The fullest first: those are the ones to watch.
+  const disks = [...r.disks].sort((a, b) => diskPercent(b) - diskPercent(a));
+  const facts = [
+    `Up ${age(r.bootAt)}`,
+    `Load ${r.cpu.load[0]!.toFixed(2)}`,
+    r.backup && (r.backup.lastSuccess ? `Backup ${timeAgo(r.backup.lastSuccess)}` : 'No backup seen yet'),
+    r.dockerReclaimable !== null && r.dockerReclaimable > 5 * GB && `Docker could free ${bytes(r.dockerReclaimable)}`,
+  ].filter(Boolean);
+  return (
+    <div className={`lab-glance ${lab.stale ? 'lab-stale' : ''}`}>
+      <div className="lab-gauges">
+        {main.map((m) => (
+          <div key={m.name} className="lab-gauge" title={m.more || undefined}>
+            <span className="tag">{m.name}</span>
+            <span className="stat-num">{pct(m.value)}</span>
+            <Meter value={m.value ?? 0} />
+            <span className="small dim ellipsis">{m.note ?? ' '}</span>
+          </div>
+        ))}
+      </div>
+      <div className="lab-disks">
+        {disks.map((d) => {
+          const days = daysUntilFull(r, d.mount);
+          return (
+            <div key={d.mount} className="lab-disk small" title={`${bytes(d.free)} free of ${bytes(d.total)}`}>
+              <span className="row between" style={{ gap: 6 }}>
+                <span className="ellipsis">{diskName(d.mount)}</span>
+                <span className="mono">{pct(diskPercent(d))}</span>
+              </span>
+              <Meter value={diskPercent(d)} color={diskColor(diskPercent(d), days)} />
+            </div>
+          );
+        })}
+      </div>
+      <p className="small dim">{facts.join(' · ')}</p>
     </div>
   );
 }
